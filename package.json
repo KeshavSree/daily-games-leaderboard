@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:db": "node scripts/test-db.mjs",
-    "build:extension": "node scripts/build-extension.mjs"
+    "build:extension": "node scripts/build-extension.mjs",
+    "predev": "node scripts/prepare-party-ocr.mjs",
+    "prebuild": "node scripts/prepare-party-ocr.mjs"
   },
   "keywords": [],
   "author": "",
@@ -18,12 +20,17 @@
   "type": "module",
   "private": true,
   "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource/bodoni-moda": "^5.3.1",
     "@supabase/ssr": "https://registry.npmjs.org/@supabase/ssr/-/ssr-0.10.2.tgz",
     "@supabase/supabase-js": "https://registry.npmjs.org/@supabase/supabase-js/-/supabase-js-2.103.3.tgz",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@vercel/functions": "3.12.2",
     "lucide-react": "0.554.0",
     "next": "16.2.6",
     "react": "19.2.4",
-    "react-dom": "19.2.4"
+    "react-dom": "19.2.4",
+    "tesseract.js": "6.0.1"
   },
   "overrides": {
     "@supabase/auth-js": "https://registry.npmjs.org/@supabase/auth-js/-/auth-js-2.103.3.tgz",
@@ -41,9 +48,9 @@
     "@types/node": "22.20.1",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
+    "esbuild": "0.28.2",
     "prettier": "^3.9.9",
     "tsx": "4.23.12",
-    "typescript": "5.9.3",
-    "esbuild": "0.28.2"
+    "typescript": "5.9.3"
   }
 }

@@ -11,3 +11,6 @@ supabase/.temp/
 *.pem
 
 .extension-build/
+
+/public/party-ocr/
+.vercel

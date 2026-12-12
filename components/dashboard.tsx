@@ -273,6 +273,7 @@ export default function Dashboard({
           >
             Extension
           </button>
+          <a href="/party" className="nav-link">Gauntlet</a>
         </nav>
         <div className="header-actions">
           {me.role === "owner" && (

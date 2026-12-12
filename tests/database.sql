@@ -63,3 +63,8 @@ if not exists(select 1 from rating_events where game='krillion' and delta>0 and 
 if abs((select sum(delta) from rating_events where game='krillion'))>0.000001 then raise exception 'Krillion not zero sum';end if;
 if settle_days()<>0 then raise exception 'Krillion not idempotent';end if;
 end;$$;
+-- Guest party traffic must pass through the server's credential and revision checks.
+do $$begin
+if has_table_privilege('anon','party_rooms','select') or has_table_privilege('authenticated','party_rooms','update') then raise exception 'Direct party table access granted';end if;
+if not has_table_privilege('service_role','party_rooms','select,insert,update,delete') then raise exception 'Party server role lacks access';end if;
+end;$$;

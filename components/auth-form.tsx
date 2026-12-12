@@ -45,6 +45,7 @@ export default function AuthForm({
       <div className="auth-top">
         <span className="tiny muted">Your private leaderboard</span>
         <h1>{titles[mode]}</h1>
+        {mode === "login" && <Link className="text-link" href="/party">Join or host Gauntlet</Link>}
       </div>
       {!ready && (
         <p className="notice">

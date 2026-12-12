@@ -45,6 +45,10 @@ try {
     new URL("../supabase/migrations/010_travle.sql", import.meta.url),
     "utf8",
   );
+  const partyMigration = await readFile(
+    new URL("../supabase/migrations/011_party_rooms.sql", import.meta.url),
+    "utf8",
+  );
   const test = (
     await readFile(new URL("../tests/database.sql", import.meta.url), "utf8")
   )
@@ -70,7 +74,7 @@ try {
         "\n" +
         farflungMigration +
         "\n" +
-        travleMigration,
+        travleMigration + "\n" + partyMigration,
     );
   await db.exec(test);
   console.log(
