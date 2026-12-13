@@ -19,6 +19,8 @@ import { formatScore, gameLinks, gameNames } from "@/lib/games";
 import {
   finalRevealDelays,
   isRoundOpen,
+  manualScoreRules,
+  parseManualScore,
   partyGames,
   partyStandings,
   rankRound,
@@ -744,6 +746,95 @@ function ScoreBoard({ room, round }: { room: RoomView; round: Current }) {
   );
 }
 
+function ManualScore({
+  round,
+  mutate,
+}: {
+  round: Current;
+  mutate: RoomMutation;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const { label, min, max } = manualScoreRules[round.game];
+  const hint =
+    round.game === "travle"
+      ? "For 6 guesses (+2), enter 2."
+      : round.game === "linkdle"
+        ? "Enter the number of jumps, starting at 1."
+        : `Enter a whole number from ${min} to ${max.toLocaleString("en-US")}.`;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    const score = new FormData(event.currentTarget).get("score");
+    if (parseManualScore(round.game, score) === null) {
+      setError("Check your score. " + hint);
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      await mutate("manual-result", { roundId: round.id, score });
+      dialog.current?.close();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <button
+        className="manual-trigger"
+        onClick={() => dialog.current?.showModal()}
+      >
+        Enter score manually
+      </button>
+      <dialog
+        className="manual-score"
+        ref={dialog}
+        aria-labelledby="manual-heading"
+        onCancel={(event) => {
+          if (saving) event.preventDefault();
+        }}
+      >
+        <h2 id="manual-heading">{gameNames[round.game]}</h2>
+        <form onSubmit={submit}>
+          <label>
+            {label}
+            <input
+              name="score"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={24}
+              required
+              readOnly={saving}
+              aria-describedby="score-help"
+              onChange={() => setError("")}
+            />
+          </label>
+          <p id="score-help">{hint} Your submission is final.</p>
+          {error && <p role="alert">{error}</p>}
+          <div>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => dialog.current?.close()}
+            >
+              Cancel
+            </button>
+            <button type="submit" disabled={saving}>
+              {saving ? "Submitting…" : "Submit score"}
+            </button>
+          </div>
+        </form>
+      </dialog>
+    </>
+  );
+}
+
 function CurrentRound({
   room,
   round,
@@ -977,6 +1068,9 @@ function CurrentRound({
               </button>
             )}
           </div>
+          {round.phase === "playing" && now < round.endsAt && (
+            <ManualScore round={round} mutate={mutate} />
+          )}
           <p className="capture-note">
             Keep the results visible until your score arrives. The host can see
             the shared tab until you stop sharing, score, or the round closes.

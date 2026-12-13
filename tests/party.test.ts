@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   finalRevealDelays,
+  parseManualScore,
   phase,
   rankRound,
   resultStage,
@@ -293,4 +294,44 @@ test("the leaderboard stays until the host advances except on the last round", (
     screen: "final",
     until: null,
   });
+});
+
+test("manual scores use the game's result units and range", () => {
+  for (const [game, max] of [
+    ["krillion", 700],
+    ["animillion", 700],
+    ["farflung", 500],
+    ["chainle", 5000],
+    ["maptap", 1000],
+  ] as const) {
+    assert.equal(parseManualScore(game, "0"), 0);
+    assert.equal(parseManualScore(game, String(max)), max);
+    assert.equal(parseManualScore(game, String(max + 1)), null);
+  }
+  assert.equal(parseManualScore("chainle", " 3,457 "), 3457);
+  assert.equal(parseManualScore("linkdle", "0"), null);
+  assert.equal(parseManualScore("linkdle", "1"), 1);
+  assert.equal(parseManualScore("travle", "+0"), 0);
+  assert.equal(parseManualScore("travle", "+2"), 2);
+  assert.equal(parseManualScore("travle", "2147483648"), null);
+});
+
+test("manual score entry rejects blanks, partial numbers and malformed input", () => {
+  for (const input of [
+    "",
+    " ",
+    "1,2",
+    "2e2",
+    "-5",
+    "3.5",
+    "4 km",
+    "+2",
+    null,
+    false,
+    [],
+    {},
+    42,
+  ]) {
+    assert.equal(parseManualScore("krillion", input), null);
+  }
 });

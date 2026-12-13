@@ -10,6 +10,27 @@ export const partyGames = [
   "travle",
 ] as const satisfies readonly Game[];
 export type PartyGame = (typeof partyGames)[number];
+
+export const manualScoreRules = {
+  krillion: { label: "Final score", min: 0, max: 700 },
+  chainle: { label: "Final score", min: 0, max: 5000 },
+  farflung: { label: "Distance (km)", min: 0, max: 500 },
+  animillion: { label: "Floor reached", min: 0, max: 700 },
+  maptap: { label: "Final score", min: 0, max: 1000 },
+  linkdle: { label: "Jumps", min: 1, max: 2147483647 },
+  travle: { label: "Extra guesses (+N)", min: 0, max: 2147483647 },
+} satisfies Record<PartyGame, { label: string; min: number; max: number }>;
+
+export function parseManualScore(game: PartyGame, input: unknown) {
+  if (typeof input !== "string" || input.length > 24) return null;
+  const value = input.trim();
+  const digits = game === "travle" ? value.replace(/^\+/, "") : value;
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(digits)) return null;
+  const score = Number(digits.replaceAll(",", ""));
+  const { min, max } = manualScoreRules[game];
+  return score >= min && score <= max ? score : null;
+}
+
 export const setupDurations = [30, 60, 120, 180, 300] as const;
 export type SetupDuration = (typeof setupDurations)[number];
 export const roundDurations = [120, 180, 300, 480, 600] as const;

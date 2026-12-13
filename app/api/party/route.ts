@@ -3,6 +3,7 @@ import { metric } from "@vercel/functions";
 import { dateInZone, parseScore } from "@/lib/games";
 import {
   isRoundOpen,
+  parseManualScore,
   partyGames,
   phase,
   roomCodePattern,
@@ -331,31 +332,39 @@ function change(
     }
     return true;
   }
-  if (action === "result") {
+  if (action === "result" || action === "manual-result") {
     if (round.scores.some((score) => score.playerId === playerId)) return false;
     if (stage !== "playing")
       throw new PartyError("This round is not accepting scores.", 409);
-    if (!round.sharing.includes(playerId))
-      throw new PartyError("Connect your game tab first.", 409);
-    if (typeof body.raw !== "string" || body.raw.length > 400)
-      throw new PartyError("Invalid capture result.");
-    let result;
-    try {
-      result = parseScore(body.raw, round.date);
-    } catch {
-      throw new PartyError(
-        "The detected result does not match this daily puzzle.",
-      );
+    let score;
+    if (action === "manual-result") {
+      score = parseManualScore(round.game, body.score);
+      if (score === null)
+        throw new PartyError("Enter a valid score for this game.");
+    } else {
+      if (!round.sharing.includes(playerId))
+        throw new PartyError("Connect your game tab first.", 409);
+      if (typeof body.raw !== "string" || body.raw.length > 400)
+        throw new PartyError("Invalid capture result.");
+      let result;
+      try {
+        result = parseScore(body.raw, round.date);
+      } catch {
+        throw new PartyError(
+          "The detected result does not match this daily puzzle.",
+        );
+      }
+      if (result.game !== round.game)
+        throw new PartyError("The detected result belongs to another game.");
+      if (round.puzzleKey && round.puzzleKey !== result.puzzleKey) {
+        throw new PartyError(
+          "The detected puzzle route does not match this round.",
+        );
+      }
+      round.puzzleKey = result.puzzleKey;
+      score = result.score;
     }
-    if (result.game !== round.game)
-      throw new PartyError("The detected result belongs to another game.");
-    if (round.puzzleKey && round.puzzleKey !== result.puzzleKey) {
-      throw new PartyError(
-        "The detected puzzle route does not match this round.",
-      );
-    }
-    round.puzzleKey = result.puzzleKey;
-    round.scores.push({ playerId, score: result.score });
+    round.scores.push({ playerId, score });
     round.sharing = round.sharing.filter((id) => id !== playerId);
     round.offers = round.offers.filter((offer) => offer.playerId !== playerId);
     return true;
@@ -388,6 +397,7 @@ export async function POST(request: Request) {
         "start",
         "reveal",
         "result",
+        "manual-result",
         "sharing",
         "live",
         "offer",

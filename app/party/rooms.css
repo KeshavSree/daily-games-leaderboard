@@ -1152,3 +1152,61 @@
     width: 48%;
   }
 }
+
+.studio .on-air .manual-trigger {
+  margin: 6px 0 0;
+  padding: 8px 14px;
+  min-height: 44px;
+  font-size: 16px;
+  background: transparent;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.studio .manual-trigger:hover {
+  background: var(--paper);
+}
+.manual-score {
+  margin: auto;
+  width: min(92vw, 400px);
+  padding: 0;
+  color: var(--ink);
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 0 6px var(--ink);
+}
+.manual-score::backdrop {
+  background: #160f10aa;
+}
+.studio .manual-score h2 {
+  margin: 0;
+  padding: 14px;
+  background: var(--ink);
+  color: var(--paper);
+  border-bottom: 7px solid var(--game-paper);
+  font-size: 38px;
+}
+.manual-score form {
+  padding: 22px;
+  gap: 12px;
+}
+.studio .manual-score p {
+  max-width: none;
+  margin: 0;
+  font-size: 15px;
+}
+.manual-score form > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.studio .manual-score button {
+  margin: 0;
+  padding: 12px;
+  flex: auto;
+}
+.studio .manual-score button[type="button"] {
+  background: transparent;
+  border-color: transparent;
+}
