@@ -1,4 +1,6 @@
-import type { Game } from "./games";
+import { formatScore, gameLinks, gameNames, type Game } from "./games";
+
+type ManualOnlyGame = "perceptle" | "fermi";
 
 export const partyGames = [
   "krillion",
@@ -8,8 +10,33 @@ export const partyGames = [
   "maptap",
   "linkdle",
   "travle",
-] as const satisfies readonly Game[];
+  "perceptle",
+  "fermi",
+] as const satisfies readonly (Game | ManualOnlyGame)[];
 export type PartyGame = (typeof partyGames)[number];
+
+export const partyGameNames: Record<PartyGame, string> = {
+  ...gameNames,
+  perceptle: "Perceptle",
+  fermi: "Fermi.gg",
+};
+
+export const partyGameLinks: Record<PartyGame, string> = {
+  ...gameLinks,
+  perceptle: "https://perceptle.com/",
+  fermi: "https://fermi.gg/",
+};
+
+export function isManualOnlyGame(game: PartyGame): game is ManualOnlyGame {
+  return game === "perceptle" || game === "fermi";
+}
+
+export function formatPartyScore(game: PartyGame, score: number) {
+  if (game === "fermi")
+    return `${score.toLocaleString("en-US", { maximumFractionDigits: 20 })}×`;
+  if (game === "perceptle") return `${score}/100`;
+  return formatScore(game, score);
+}
 
 export const manualScoreRules = {
   krillion: { label: "Final score", min: 0, max: 700 },
@@ -19,13 +46,28 @@ export const manualScoreRules = {
   maptap: { label: "Final score", min: 0, max: 1000 },
   linkdle: { label: "Jumps", min: 1, max: 2147483647 },
   travle: { label: "Extra guesses (+N)", min: 0, max: 2147483647 },
+  perceptle: { label: "Final score (out of 100)", min: 0, max: 100 },
+  fermi: {
+    label: "Daily score multiplier",
+    min: 1,
+    max: Number.MAX_SAFE_INTEGER,
+  },
 } satisfies Record<PartyGame, { label: string; min: number; max: number }>;
 
 export function parseManualScore(game: PartyGame, input: unknown) {
   if (typeof input !== "string" || input.length > 24) return null;
   const value = input.trim();
-  const digits = game === "travle" ? value.replace(/^\+/, "") : value;
-  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(digits)) return null;
+  const digits =
+    game === "fermi"
+      ? value.replace(/[ \t]*[×x]$/i, "")
+      : game === "travle"
+        ? value.replace(/^\+/, "")
+        : value;
+  const pattern =
+    game === "fermi"
+      ? /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/
+      : /^(?:\d+|\d{1,3}(?:,\d{3})+)$/;
+  if (!pattern.test(digits)) return null;
   const score = Number(digits.replaceAll(",", ""));
   const { min, max } = manualScoreRules[game];
   return score >= min && score <= max ? score : null;
@@ -126,7 +168,11 @@ export function isRoundOpen(phase: RoundPhase | undefined) {
 
 export function rankRound(round: Pick<Round, "game" | "scores" | "playerIds">) {
   const direction =
-    round.game === "linkdle" || round.game === "travle" ? 1 : -1;
+    round.game === "linkdle" ||
+    round.game === "travle" ||
+    round.game === "fermi"
+      ? 1
+      : -1;
   const sorted = [...round.scores].sort(
     (a, b) => direction * (a.score - b.score),
   );

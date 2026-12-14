@@ -421,11 +421,11 @@
   --game-paper: #ffcd4e;
   --game-ink: 203 124 23;
 }
-.studio[data-game="maptap"] {
+.studio:is([data-game="maptap"], [data-game="perceptle"]) {
   --game-paper: #90c6eb;
   --game-ink: 29 86 165;
 }
-.studio[data-game="linkdle"] {
+.studio:is([data-game="linkdle"], [data-game="fermi"]) {
   --game-paper: #c6aceb;
   --game-ink: 98 46 152;
 }
@@ -587,7 +587,7 @@
   flex-wrap: wrap;
   padding: 14px 10px 0;
 }
-.play-steps :is(button, a) {
+.play-steps > :is(button, a) {
   display: flex;
   gap: 8px;
   align-items: center;
@@ -642,7 +642,7 @@
   .studio .play-steps {
     gap: 6px;
   }
-  .studio .play-steps :is(a, button) {
+  .studio .play-steps > :is(a, button) {
     font-size: 14px;
     padding: 10px 6px;
     gap: 5px;

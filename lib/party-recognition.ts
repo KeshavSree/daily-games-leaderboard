@@ -1,8 +1,7 @@
 import { detectResult } from "../extension/src/detect.js";
-import { gameLinks, parseScore } from "./games";
-import type { PartyGame } from "./party";
+import { gameLinks, parseScore, type Game } from "./games";
 
-export function readPartyResult(text: string, game: PartyGame, date: string) {
+export function readPartyResult(text: string, game: Game, date: string) {
   const normalized = text
     .normalize("NFKC")
     .replace(/[\u00a0\t]+/g, " ")
@@ -134,7 +133,7 @@ function krillionScoreFromDepth(text: string, isolated = false) {
 
 export function readFocusedPartyResult(
   areas: Record<string, string>,
-  game: PartyGame,
+  game: Game,
   date: string,
 ) {
   const label = areas.label ?? "";

@@ -2,6 +2,7 @@ import { createHash, createHmac, randomInt, randomUUID } from "node:crypto";
 import { metric } from "@vercel/functions";
 import { dateInZone, parseScore } from "@/lib/games";
 import {
+  isManualOnlyGame,
   isRoundOpen,
   parseManualScore,
   partyGames,
@@ -279,6 +280,8 @@ function change(
     round.offers = [];
     return true;
   }
+  if (isManualOnlyGame(round.game) && action !== "manual-result")
+    throw new PartyError("Enter your score manually for this game.", 409);
   if (action === "live") {
     if (!open || typeof body.active !== "boolean" || round.live === body.active)
       return false;

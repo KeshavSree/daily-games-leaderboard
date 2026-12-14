@@ -44,7 +44,7 @@ export async function submitScore(
       p_raw: raw,
     });
     if (result.error) throw new Error(result.error.message);
-    revalidatePath("/");
+    revalidatePath("/leaderboard");
     return { ok: true };
   } catch (e) {
     return message(e);
@@ -93,7 +93,7 @@ export async function saveProfile(
     }
     if (profile.avatar_path && profile.avatar_path !== path)
       await db.storage.from("avatars").remove([profile.avatar_path]);
-    revalidatePath("/");
+    revalidatePath("/leaderboard");
     return { ok: true };
   } catch (e) {
     return message(e);
@@ -111,7 +111,7 @@ export async function removeMember(
       .eq("id", id)
       .neq("role", "owner");
     if (error) throw new Error("Could not remove member.");
-    revalidatePath("/");
+    revalidatePath("/leaderboard");
     return { ok: true };
   } catch (e) {
     return message(e);
@@ -184,7 +184,7 @@ export async function setPassword(
       if (acceptError)
         throw new Error("This invitation has expired or was revoked.");
     }
-    revalidatePath("/");
+    revalidatePath("/leaderboard");
     return { ok: true };
   } catch (e) {
     return message(e);
@@ -264,7 +264,7 @@ export async function createOwnerAccount(
       email,
       password,
     });
-    revalidatePath("/");
+    revalidatePath("/leaderboard");
     revalidatePath("/login");
     revalidatePath("/signup");
     if (loginError) return { error: "Account created. Log in to continue." };
@@ -351,7 +351,7 @@ export async function joinWithInvite(
       email,
       password,
     });
-    revalidatePath("/");
+    revalidatePath("/leaderboard");
     if (loginError) return { error: "Account created. Log in to continue." };
     return { ok: true };
   } catch (error) {

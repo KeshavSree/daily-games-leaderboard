@@ -39,18 +39,22 @@ export default function AuthForm({
   };
   return (
     <main className="auth-shell">
-      <Link className="wordmark" href="/">
+      <Link className="wordmark" href="/leaderboard">
         daily<span>/</span>
       </Link>
       <div className="auth-top">
         <span className="tiny muted">Your private leaderboard</span>
         <h1>{titles[mode]}</h1>
-        {mode === "login" && <Link className="text-link" href="/party">Join or host Gauntlet</Link>}
+        {mode === "login" && (
+          <Link className="text-link" href="/">
+            Join or host Gauntlet
+          </Link>
+        )}
       </div>
       {!ready && (
         <p className="notice">
           Accounts are available once Supabase is connected.{" "}
-          <Link href="/">Open preview</Link>
+          <Link href="/leaderboard">Open leaderboard preview</Link>
         </p>
       )}
       {sent ? (
@@ -112,7 +116,7 @@ export default function AuthForm({
             if (mode === "forgot") {
               setSent(true);
             } else {
-              router.push("/");
+              router.push("/leaderboard");
               router.refresh();
             }
           }}

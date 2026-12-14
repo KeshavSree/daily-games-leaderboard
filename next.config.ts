@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   poweredByHeader: false,
   experimental: { serverActions: { bodySizeLimit: "3mb" } },
+  async redirects() {
+    return [{ source: "/party", destination: "/", permanent: true }];
+  },
   async headers() {
     return [
       {

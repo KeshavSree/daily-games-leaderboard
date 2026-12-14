@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   finalRevealDelays,
+  formatPartyScore,
   parseManualScore,
   phase,
   rankRound,
@@ -303,6 +304,7 @@ test("manual scores use the game's result units and range", () => {
     ["farflung", 500],
     ["chainle", 5000],
     ["maptap", 1000],
+    ["perceptle", 100],
   ] as const) {
     assert.equal(parseManualScore(game, "0"), 0);
     assert.equal(parseManualScore(game, String(max)), max);
@@ -314,6 +316,38 @@ test("manual scores use the game's result units and range", () => {
   assert.equal(parseManualScore("travle", "+0"), 0);
   assert.equal(parseManualScore("travle", "+2"), 2);
   assert.equal(parseManualScore("travle", "2147483648"), null);
+});
+
+test("Fermi accepts decimal multipliers and ranks the smallest first", () => {
+  assert.equal(parseManualScore("fermi", "1"), 1);
+  assert.equal(parseManualScore("fermi", "1.94×"), 1.94);
+  assert.equal(parseManualScore("fermi", "1,234.56 x"), 1234.56);
+  for (const input of ["0.99", "1.2.3", "1,23", "2e2", "Infinity"]) {
+    assert.equal(parseManualScore("fermi", input), null);
+  }
+  assert.equal(formatPartyScore("fermi", 1.94), "1.94×");
+  assert.equal(formatPartyScore("perceptle", 87), "87/100");
+
+  const scores = [
+    { playerId: "a", score: 2.01 },
+    { playerId: "b", score: 1.94 },
+  ];
+  const playerIds = ["a", "b"];
+  assert.equal(
+    rankRound({ game: "fermi", scores, playerIds })[0].playerId,
+    "b",
+  );
+  assert.equal(
+    rankRound({
+      game: "perceptle",
+      scores: [
+        { playerId: "a", score: 87 },
+        { playerId: "b", score: 79 },
+      ],
+      playerIds,
+    })[0].playerId,
+    "a",
+  );
 });
 
 test("manual score entry rejects blanks, partial numbers and malformed input", () => {

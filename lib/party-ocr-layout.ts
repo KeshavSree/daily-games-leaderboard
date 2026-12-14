@@ -1,4 +1,4 @@
-import type { PartyGame } from "./party";
+import type { Game } from "./games";
 
 type Box = readonly [left: number, top: number, right: number, bottom: number];
 export type OcrFilter = "bright" | "cyan" | "strong-cyan";
@@ -13,9 +13,7 @@ const line = (box: Box, filter?: OcrFilter): Area => ({
 
 // Headings and totals can have very different font sizes or live in
 // separate columns. Read their areas independently on the focused pass.
-export const partyResultAreas: Partial<
-  Record<PartyGame, Record<string, Area>>
-> = {
+export const partyResultAreas: Partial<Record<Game, Record<string, Area>>> = {
   krillion: {
     label: sparse([0.53, 0.028, 0.65, 0.075]),
     score: sparse([0.35, 0.08, 0.455, 0.18]),

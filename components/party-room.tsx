@@ -15,12 +15,15 @@ import {
   Wordmark,
 } from "./party-art";
 import { ArrowRight, Tv, Copy, LogOut, Crown, Check } from "lucide-react";
-import { formatScore, gameLinks, gameNames } from "@/lib/games";
 import {
   finalRevealDelays,
+  formatPartyScore,
+  isManualOnlyGame,
   isRoundOpen,
   manualScoreRules,
   parseManualScore,
+  partyGameLinks,
+  partyGameNames,
   partyGames,
   partyStandings,
   rankRound,
@@ -381,7 +384,7 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
               <button
                 onClick={() => {
                   void navigator.clipboard
-                    .writeText(`${location.origin}/party?room=${room.code}`)
+                    .writeText(`${location.origin}/?room=${room.code}`)
                     .then(
                       () => setCopied(true),
                       () => setError("Could not copy the room link."),
@@ -427,7 +430,7 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
                     index === room.rounds.length - 1 ? "step" : undefined
                   }
                 >
-                  {gameNames[game]}
+                  {partyGameNames[game]}
                 </li>
               ))}
             </ol>
@@ -501,6 +504,8 @@ function HostControls({
   const [busy, setBusy] = useState(false);
   const current = room.rounds.at(-1);
   const active = current && current.phase !== "revealed";
+  const canViewTabs =
+    current && isRoundOpen(current.phase) && !isManualOnlyGame(current.game);
   const choosingLineup = room.lineup == null;
   const availableGames = partyGames.filter(
     (item) => !room.rounds.some((round) => round.game === item),
@@ -532,7 +537,7 @@ function HostControls({
           >
             Reveal results
           </button>
-          {isRoundOpen(current.phase) && (
+          {canViewTabs && (
             <button
               disabled={busy}
               onClick={() =>
@@ -542,7 +547,7 @@ function HostControls({
               {current.live ? "Hide live tabs" : "View live tabs"}
             </button>
           )}
-          {current.live && isRoundOpen(current.phase) && (
+          {current.live && canViewTabs && (
             <HostFeeds
               key={current.id}
               round={current}
@@ -600,7 +605,7 @@ function HostControls({
                           }}
                         />
                         <b>{lineup.indexOf(game) + 1 || "+"}</b>
-                        {gameNames[game]}
+                        {partyGameNames[game]}
                       </label>
                     ))}
                   </fieldset>
@@ -609,10 +614,10 @@ function HostControls({
                       <label key={game}>
                         <span>
                           <b>{index + 1}</b>
-                          {gameNames[game]}
+                          {partyGameNames[game]}
                         </span>
                         <select
-                          aria-label={gameNames[game] + " play time"}
+                          aria-label={partyGameNames[game] + " play time"}
                           disabled={busy}
                           value={times[game] ?? defaultPlaySeconds}
                           onChange={(event) => {
@@ -666,7 +671,7 @@ function HostControls({
                     ? "Waiting for players…"
                     : "Start lineup"
                   : nextGame &&
-                    `Start ${gameNames[nextGame]} · ${(room.playSeconds[room.rounds.length] ?? defaultPlaySeconds) / 60} min`}
+                    `Start ${partyGameNames[nextGame]} · ${(room.playSeconds[room.rounds.length] ?? defaultPlaySeconds) / 60} min`}
               </button>
             </form>
           )}
@@ -710,7 +715,7 @@ function ScoreBoard({ room, round }: { room: RoomView; round: Current }) {
         <thead>
           <tr>
             <th>Player</th>
-            <th>{gameNames[round.game]}</th>
+            <th>{partyGameNames[round.game]}</th>
             <th>Earned</th>
             <th>Total</th>
           </tr>
@@ -729,7 +734,8 @@ function ScoreBoard({ room, round }: { room: RoomView; round: Current }) {
                 <td>
                   {result ? (
                     <b>
-                      #{result.rank} · {formatScore(round.game, result.score)}
+                      #{result.rank} ·{" "}
+                      {formatPartyScore(round.game, result.score)}
                     </b>
                   ) : (
                     "—"
@@ -756,13 +762,16 @@ function ManualScore({
   const dialog = useRef<HTMLDialogElement>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const { label, min, max } = manualScoreRules[round.game];
+  const { game } = round;
+  const { label, min, max } = manualScoreRules[game];
   const hint =
-    round.game === "travle"
-      ? "For 6 guesses (+2), enter 2."
-      : round.game === "linkdle"
-        ? "Enter the number of jumps, starting at 1."
-        : `Enter a whole number from ${min} to ${max.toLocaleString("en-US")}.`;
+    game === "fermi"
+      ? "Enter the daily multiplier, for example 1.94."
+      : game === "travle"
+        ? "For 6 guesses (+2), enter 2."
+        : game === "linkdle"
+          ? "Enter the number of jumps, starting at 1."
+          : `Enter a whole number from ${min} to ${max.toLocaleString("en-US")}.`;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -787,9 +796,10 @@ function ManualScore({
   return (
     <>
       <button
-        className="manual-trigger"
+        className={isManualOnlyGame(game) ? undefined : "manual-trigger"}
         onClick={() => dialog.current?.showModal()}
       >
+        {isManualOnlyGame(game) && <b>2</b>}
         Enter score manually
       </button>
       <dialog
@@ -800,13 +810,13 @@ function ManualScore({
           if (saving) event.preventDefault();
         }}
       >
-        <h2 id="manual-heading">{gameNames[round.game]}</h2>
+        <h2 id="manual-heading">{partyGameNames[round.game]}</h2>
         <form onSubmit={submit}>
           <label>
             {label}
             <input
               name="score"
-              inputMode="numeric"
+              inputMode={game === "fermi" ? "decimal" : "numeric"}
               autoComplete="off"
               maxLength={24}
               required
@@ -857,6 +867,8 @@ function CurrentRound({
   const ownScore = round.ownScore;
   const submitted = ownScore != null;
   const eligible = !!room.playerId && round.playerIds.includes(room.playerId);
+  const manualOnly = isManualOnlyGame(round.game);
+  const canEnterScore = round.phase === "playing" && now < round.endsAt;
 
   useEffect(() => {
     clock.current.offset = room.serverTime - Date.now();
@@ -906,6 +918,8 @@ function CurrentRound({
   );
 
   async function captureTab() {
+    const { game } = round;
+    if (isManualOnlyGame(game)) return;
     setPending(true);
     setCaptureError("");
     setCaptureStatus("Opening the browser picker…");
@@ -943,7 +957,7 @@ function CurrentRound({
       setCaptureStatus("Starting score recognition…");
       running.stopScan = scanGameTab({
         video: element,
-        game: round.game,
+        game,
         date: round.date,
         startsAt: round.startsAt,
         serverOffset: clock.current.offset,
@@ -1012,7 +1026,7 @@ function CurrentRound({
               ? "Get ready"
               : "Now playing"}
         </small>
-        <h2>{gameNames[round.game]}</h2>
+        <h2>{partyGameNames[round.game]}</h2>
       </div>
       {open ? (
         <div className={seconds <= 10 ? "timer urgent" : "timer"}>
@@ -1040,49 +1054,62 @@ function CurrentRound({
       )}
       {submitted && (
         <p className="own-result" role="status">
-          Your score: <strong>{formatScore(round.game, ownScore)}</strong>
+          Your score: <strong>{formatPartyScore(round.game, ownScore)}</strong>
         </p>
       )}
       {eligible && open && !submitted && (
         <>
           <div className="play-steps">
             <a
-              href={gameLinks[round.game]}
+              href={partyGameLinks[round.game]}
               target="_blank"
               rel="noopener noreferrer"
             >
-              <b>1</b> Open {gameNames[round.game]}
+              <b>1</b> Open {partyGameNames[round.game]}
             </a>
-            {stream ? (
-              <button
-                onClick={() => {
-                  stop();
-                  setCaptureStatus("Tab sharing paused.");
-                }}
-              >
-                Stop sharing
-              </button>
-            ) : (
-              <button disabled={pending} onClick={() => void captureTab()}>
-                <b>2</b> Share game tab
-              </button>
+            {manualOnly && canEnterScore && (
+              <ManualScore round={round} mutate={mutate} />
             )}
+            {!manualOnly &&
+              (stream ? (
+                <button
+                  onClick={() => {
+                    stop();
+                    setCaptureStatus("Tab sharing paused.");
+                  }}
+                >
+                  Stop sharing
+                </button>
+              ) : (
+                <button disabled={pending} onClick={() => void captureTab()}>
+                  <b>2</b> Share game tab
+                </button>
+              ))}
           </div>
-          {round.phase === "playing" && now < round.endsAt && (
+          {!manualOnly && canEnterScore && (
             <ManualScore round={round} mutate={mutate} />
           )}
-          <p className="capture-note">
-            Keep the results visible until your score arrives. The host can see
-            the shared tab until you stop sharing, score, or the round closes.
-          </p>
-          <video
-            ref={video}
-            autoPlay
-            muted
-            playsInline
-            hidden={!stream}
-            className="party-preview party-local-preview"
-          />
+          {manualOnly ? (
+            <p className="capture-note">
+              Come back here after the game to enter your final score.
+            </p>
+          ) : (
+            <>
+              <p className="capture-note">
+                Keep the results visible until your score arrives. The host can
+                see the shared tab until you stop sharing, score, or the round
+                closes.
+              </p>
+              <video
+                ref={video}
+                autoPlay
+                muted
+                playsInline
+                hidden={!stream}
+                className="party-preview party-local-preview"
+              />
+            </>
+          )}
           {captureStatus && <p role="status">{captureStatus}</p>}
           {captureError && <p role="alert">{captureError}</p>}
         </>

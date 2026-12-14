@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
   if (
-    ["/party", "/api/party"].includes(request.nextUrl.pathname) ||
+    ["/", "/api/party"].includes(request.nextUrl.pathname) ||
     request.nextUrl.pathname.startsWith("/party-ocr/") ||
     !process.env.NEXT_PUBLIC_SUPABASE_URL ||
     !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY

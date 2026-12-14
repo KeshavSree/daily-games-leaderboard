@@ -220,7 +220,7 @@ export default function Dashboard({
   return (
     <div className="site-shell">
       <header className="site-header">
-        <a href="/" className="wordmark" aria-label="Daily home">
+        <a href="/leaderboard" className="wordmark" aria-label="Daily leaderboard">
           daily<span>/</span>
           <time className="wordmark-date" dateTime={data.date}>
             {headerDate}
@@ -273,7 +273,7 @@ export default function Dashboard({
           >
             Extension
           </button>
-          <a href="/party" className="nav-link">Gauntlet</a>
+          <a href="/" className="nav-link">Gauntlet</a>
         </nav>
         <div className="header-actions">
           {me.role === "owner" && (

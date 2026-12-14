@@ -1,5 +1,5 @@
 import type { PSM, Worker } from "tesseract.js";
-import type { PartyGame } from "./party";
+import type { Game } from "./games";
 import { readFocusedPartyResult, readPartyResult } from "./party-recognition";
 import {
   applyOcrFilter,
@@ -30,7 +30,7 @@ export type CapturedResult = NonNullable<ReturnType<typeof readPartyResult>>;
 
 export function scanGameTab(options: {
   video: HTMLVideoElement;
-  game: PartyGame;
+  game: Game;
   date: string;
   startsAt: number;
   serverOffset: number;

@@ -1,6 +1,6 @@
-# Daily
+# Gauntlet
 
-Invite-only daily games leaderboard. Next.js App Router, TypeScript, Supabase Auth/Postgres/Storage, Vercel serverless functions and a daily cron job.
+Gauntlet is a party game where friends compete across a lineup of daily games. The original invite-only Daily leaderboard is available at `/leaderboard`.
 
 ## Run locally
 
@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:3000. Without Supabase credentials, development starts with sample players and browser-local score submissions. Paste a supported game share, edit/remove today's scores, and upload an optional profile photo. History shows submitted scores immediately, with Elo pending until daily settlement in the connected app. Demo data stays in this browser; clear site data to reset it. Accounts and invitations require Supabase.
+Open http://localhost:3000 for Gauntlet. At `/leaderboard`, development without Supabase credentials starts with sample players and browser-local score submissions. Paste a supported game share, edit/remove today's scores, and upload an optional profile photo. History shows submitted scores immediately, with Elo pending until daily settlement in the connected app. Demo data stays in this browser; clear site data to reset it. Accounts and invitations require Supabase.
 
 Production never silently falls back to the demo. `DEMO_MODE=true` explicitly enables the same isolated preview if desired. Leave it unset or false on the real deployment.
 
@@ -112,9 +112,9 @@ Farflung compares total distance, higher wins. Expedition #45 is anchored to Nov
 
 ## Gauntlet
 
-Run `npm install` and `npm run dev`, then open [Gauntlet](http://127.0.0.1:3000/party). Host on a shared display, choose the full game lineup, a play time for each game and a common setup countdown, and give players the room code or join link. Each player joins with a nickname, opens the selected daily puzzle in desktop Chrome or Edge, and picks that game tab when prompted by the browser. Use HTTPS for a room accessed from other computers. Leave the completed game screen open until the player sees the score confirmation.
+Run `npm install` and `npm run dev`, then open [Gauntlet](http://127.0.0.1:3000/). Host on a shared display, choose the full game lineup, a play time for each game and a common setup countdown, and give players the room code or join link. Each player joins with a nickname and opens the selected daily puzzle. For automatic recognition, use desktop Chrome or Edge and pick the game tab when prompted by the browser. Use HTTPS for a room accessed from other computers. Leave the completed game screen open until the player sees the score confirmation.
 
-Party rooms support result-screen recognition for Krillion, Chainle, Farflung, Animillion, MapTap, Linkdle, and Travle. OCR runs locally in the browser using assets bundled with the app. The room confirms the expected daily puzzle and waits for two matching readings. If recognition fails, choose **Enter score manually** during play and enter the final result. Manual scores are self-reported and require no tab sharing. The first accepted score per player per round is final. The host can enable live video previews. Video is sent over WebRTC with no audio or recording, and tab sharing ends on submission or when the round closes. Players see their own score as soon as it is submitted. The shared display shows submission status until the host reveals the scores. The lineup and timers lock when play begins. Scores are ranked by game and placement points carry across rounds. Everyone sees the current game’s scores, points earned and running totals on the leaderboard. It stays up until the host starts the next game from that screen. After the last game, the leaderboard advances directly to final standings after eight seconds.
+Party rooms support result-screen recognition for Krillion, Chainle, Farflung, Animillion, MapTap, Linkdle, and Travle. OCR runs locally in the browser using assets bundled with the app. The room confirms the expected daily puzzle and waits for two matching readings. If recognition fails, choose **Enter score manually** during play and enter the final result. Perceptle and Fermi.gg use manual score entry. Enter Perceptle’s final score out of 100 or Fermi.gg’s daily multiplier, where lower is better. Manual scores are self-reported and require no tab sharing. The first accepted score per player per round is final. The host can enable live video previews. Video is sent over WebRTC with no audio or recording, and tab sharing ends on submission or when the round closes. Players see their own score as soon as it is submitted. The shared display shows submission status until the host reveals the scores. The lineup and timers lock when play begins. Scores are ranked by game and placement points carry across rounds. Everyone sees the current game’s scores, points earned and running totals on the leaderboard. It stays up until the host starts the next game from that screen. After the last game, the leaderboard advances directly to final standings after eight seconds.
 
 Development without Supabase keeps rooms in one local process. For hosting, apply `supabase/migrations/011_party_rooms.sql` to the configured Supabase project and use the existing Supabase environment variables. Rooms expire after 12 hours. For host video across networks that block direct WebRTC, set `PARTY_TURN_URL` and `PARTY_TURN_SECRET` to a coturn relay configured with `use-auth-secret`. Score recognition and submission work independently of video relay connectivity.
 
