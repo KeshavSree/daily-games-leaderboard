@@ -12,6 +12,7 @@ import {
   Landscape,
   ShowTitle,
   Emblem,
+  PlayerEmblem,
   Wordmark,
 } from "./party-art";
 import { ArrowRight, Tv, Copy, LogOut, Crown, Check } from "lucide-react";
@@ -28,6 +29,9 @@ import {
   partyStandings,
   rankRound,
   resultStage,
+  stickerColors,
+  stickerDefaults,
+  type StickerColor,
   roomCodePattern,
   roundDurations,
   defaultPlaySeconds,
@@ -94,7 +98,7 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
   const [error, setError] = useState("");
   const [connected, setConnected] = useState(true);
   const [joining, setJoining] = useState(false);
-  const [elapsedUntil, setElapsedUntil] = useState(0);
+  const [pendingColor, setPendingColor] = useState<StickerColor | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -221,18 +225,24 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
   }
 
   const current = room?.rounds.at(-1);
-  const serverTime = room?.serverTime ?? 0;
-  const result = resultStage(
-    current?.closedAt,
-    !!room?.finished,
-    Math.max(serverTime, elapsedUntil),
-  );
-  const until = result?.until;
-  useEffect(() => {
-    if (until == null) return;
-    const timer = setTimeout(() => setElapsedUntil(until), until - serverTime);
-    return () => clearTimeout(timer);
-  }, [until, serverTime]);
+  const result = resultStage(current?.closedAt, !!room?.finished);
+  const ownSeat = room?.players.find((seat) => seat.id === room.playerId);
+  const selectedColor =
+    pendingColor ??
+    ownSeat?.stickerColor ??
+    stickerDefaults.get(ownSeat?.name.toLowerCase() ?? "");
+
+  async function chooseColor(color: StickerColor) {
+    setPendingColor(color);
+    setError("");
+    try {
+      await mutate("sticker-color", { color });
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setPendingColor(null);
+    }
+  }
 
   if (!room)
     return (
@@ -269,14 +279,17 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
                   </label>
                   <label>
                     Nickname{" "}
-                    <input
-                      required
-                      placeholder="Your name"
-                      autoComplete="nickname"
-                      maxLength={24}
-                      value={name}
-                      onChange={(event) => setName(event.target.value)}
-                    />
+                    <span className="nickname-field">
+                      <input
+                        required
+                        placeholder="Your name"
+                        autoComplete="nickname"
+                        maxLength={24}
+                        value={name}
+                        onChange={(event) => setName(event.target.value)}
+                      />
+                      <PlayerEmblem name={name} index={0} showFallback={false} />
+                    </span>
                   </label>
                   <button className="primary" disabled={joining}>
                     Join room <ArrowRight />
@@ -297,8 +310,8 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
       </main>
     );
 
-  const showBoard = result?.screen === "scores";
-  const finale = room.finished && (!result || result.screen === "final");
+  const showBoard = result === "scores";
+  const finale = result === "final";
   const liveRound = current && current.phase !== "revealed";
   const standings = current
     ? partyStandings(room)
@@ -331,7 +344,13 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
                   "ms",
               }}
             >
-              <Emblem
+              <PlayerEmblem
+                name={player.name}
+                color={
+                  player.id === room.playerId && !current
+                    ? selectedColor
+                    : player.stickerColor
+                }
                 index={room.players.findIndex((p) => p.id === player.id)}
               />
               <span>
@@ -362,7 +381,7 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
       <div
         aria-hidden
         className="sweep"
-        key={current?.id + ":" + (result?.screen ?? current?.phase)}
+        key={current?.id + ":" + (result ?? current?.phase)}
       >
         {["#ed5935", "#ef914b", "#f1a1ab", "#f7cf79", "#9bc8bc", "#b3c679"].map(
           (color, i) => (
@@ -420,6 +439,24 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
             Waiting for the host.
           </p>
         )}
+        {!current && ownSeat && !room.finished && (
+          <fieldset className="sticker-picker" disabled={pendingColor !== null}>
+            <legend>Sticker background</legend>
+            {(Object.keys(stickerColors) as StickerColor[]).map((color) => (
+              <button
+                key={color}
+                type="button"
+                title={color}
+                aria-label={color}
+                aria-pressed={selectedColor === color}
+                style={{ backgroundColor: stickerColors[color] }}
+                onClick={() => void chooseColor(color)}
+              >
+                {selectedColor === color && <Check size={18} aria-hidden />}
+              </button>
+            ))}
+          </fieldset>
+        )}
         {room.lineup && room.lineup.length > 1 && !room.finished && (
           <section className="lineup" aria-label="Game lineup">
             <ol>
@@ -450,7 +487,9 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
               <div style={{ animationDelay: winnerDelay + "ms" }}>
                 {winners.map((winner) => (
                   <div key={winner.id}>
-                    <Emblem
+                    <PlayerEmblem
+                      name={winner.name}
+                      color={winner.stickerColor}
                       index={room.players.findIndex((p) => p.id === winner.id)}
                     />
                     <strong>{winner.name}</strong>
@@ -535,7 +574,9 @@ function HostControls({
             disabled={busy}
             onClick={() => void run("reveal", { roundId: current.id })}
           >
-            Reveal results
+            {room.lineup?.length === room.rounds.length
+              ? "Reveal final standings"
+              : "Reveal results"}
           </button>
           {canViewTabs && (
             <button
@@ -1127,7 +1168,12 @@ function CurrentRound({
               className={received ? "received" : shared ? "shared" : "waiting"}
             >
               <div className="seat-icon">
-                {(received || shared) && <Emblem index={seat} />}
+                <PlayerEmblem
+                  name={room.players[seat]?.name}
+                  color={room.players[seat]?.stickerColor}
+                  index={seat}
+                  showFallback={received || shared}
+                />
                 {received && <Check size={19} strokeWidth={4} />}
               </div>
               <b>{room.players[seat]?.name}</b>

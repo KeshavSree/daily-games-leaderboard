@@ -4,6 +4,7 @@ import { dateInZone, parseScore } from "@/lib/games";
 import {
   isManualOnlyGame,
   isRoundOpen,
+  isStickerColor,
   parseManualScore,
   partyGames,
   phase,
@@ -107,7 +108,11 @@ function view(room: PartyState, key: string, revision: number): RoomView {
     playSeconds:
       room.playSeconds ?? room.lineup?.map(() => defaultPlaySeconds) ?? [],
     lineup: room.lineup ?? null,
-    players: room.players.map(({ id, name }) => ({ id, name })),
+    players: room.players.map(({ id, name, stickerColor }) => ({
+      id,
+      name,
+      stickerColor,
+    })),
     rounds: room.rounds.map(
       ({ offers: _offers, puzzleKey: _puzzleKey, ...round }) => {
         const stage = phase(round, now);
@@ -197,6 +202,18 @@ function change(
     throw new PartyError("Join the room first.", 401);
   if (hostActions.includes(action) && !actor.isHost)
     throw new PartyError("Only the host can do that.", 403);
+  if (action === "sticker-color") {
+    const player = room.players.find((seat) => seat.id === actor.playerId);
+    if (!player)
+      throw new PartyError("Only players can choose a sticker color.", 403);
+    if (round || room.finished)
+      throw new PartyError("Sticker colors lock when play starts.", 409);
+    if (!isStickerColor(body.color))
+      throw new PartyError("Choose a sticker color.");
+    if (player.stickerColor === body.color) return false;
+    player.stickerColor = body.color;
+    return true;
+  }
   if (action === "start") {
     if (body.seconds !== undefined)
       throw new PartyError(
@@ -397,6 +414,7 @@ export async function POST(request: Request) {
       [
         "create",
         "join",
+        "sticker-color",
         "start",
         "reveal",
         "result",

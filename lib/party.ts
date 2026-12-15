@@ -78,19 +78,12 @@ export type SetupDuration = (typeof setupDurations)[number];
 export const roundDurations = [120, 180, 300, 480, 600] as const;
 export type PlayDuration = (typeof roundDurations)[number];
 export const defaultPlaySeconds: PlayDuration = 300;
-const scoresMs = 8_000;
-
-// Use the same reveal timestamp on every device, including after a reload.
 export function resultStage(
   closedAt: number | null | undefined,
   finished: boolean,
-  now: number,
 ) {
-  if (closedAt == null) return null;
-  const finalAt = closedAt + scoresMs;
-  if (finished && now >= finalAt)
-    return { screen: "final", until: null } as const;
-  return { screen: "scores", until: finished ? finalAt : null } as const;
+  if (finished) return "final";
+  return closedAt == null ? null : "scores";
 }
 
 export function validPlayTimes(
@@ -106,7 +99,27 @@ export function validPlayTimes(
 
 export const roomCodePattern = /^[A-HJ-NP-Z2-9]{6}$/;
 
-export type Seat = { id: string; name: string };
+export const stickerColors = {
+  Orange: "#ff934b",
+  Blue: "#65c8ff",
+  Lime: "#b4e65a",
+  Pink: "#ff72aa",
+  Gold: "#ffd250",
+  Lavender: "#bd9bff",
+} as const;
+export type StickerColor = keyof typeof stickerColors;
+export const stickerDefaults = new Map<string, StickerColor>([
+  ["caleb", "Orange"],
+  ["karthik", "Blue"],
+  ["keshav", "Lime"],
+  ["shivani", "Pink"],
+  ["yohann", "Gold"],
+  ["sehej", "Lavender"],
+]);
+export function isStickerColor(color: unknown): color is StickerColor {
+  return typeof color === "string" && Object.hasOwn(stickerColors, color);
+}
+export type Seat = { id: string; name: string; stickerColor?: StickerColor };
 export type RoundPhase =
   "countdown" | "playing" | "awaiting-reveal" | "revealed";
 export type PartyScore = { playerId: string; score: number };

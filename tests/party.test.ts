@@ -278,23 +278,10 @@ test("a lineup requires exactly one supported play time per game", () => {
   }
 });
 
-test("the leaderboard stays until the host advances except on the last round", () => {
-  const closed = 1000;
-  assert.equal(resultStage(null, false, closed), null);
-  for (const now of [closed, 9000, 60000]) {
-    assert.deepEqual(resultStage(closed, false, now), {
-      screen: "scores",
-      until: null,
-    });
-  }
-  assert.deepEqual(resultStage(closed, true, 8999), {
-    screen: "scores",
-    until: 9000,
-  });
-  assert.deepEqual(resultStage(closed, true, 9000), {
-    screen: "final",
-    until: null,
-  });
+test("revealing the final round goes directly to overall standings", () => {
+  assert.equal(resultStage(null, false), null);
+  assert.equal(resultStage(1000, false), "scores");
+  assert.equal(resultStage(1000, true), "final");
 });
 
 test("manual scores use the game's result units and range", () => {

@@ -1,3 +1,5 @@
+import { stickerColors, stickerDefaults, type StickerColor } from "@/lib/party";
+
 // Gauntlet's lettering shares a baseline at 164 and a common x-height of 108.
 const tee =
   "M0 56C20 54 41 38 51 14H56V56H86V61H56V139C56 153 59 158 66 158C78 158 84 145 84 129H89C89 153 78 167 53 167C25 167 13 155 13 131V61H0Z";
@@ -73,8 +75,51 @@ const colors = [
 const cream = "#fff2c8";
 const coal = "#171012";
 
+export function PlayerEmblem({
+  name,
+  index,
+  color,
+  showFallback = true,
+}: {
+  name?: string;
+  index: number;
+  color?: StickerColor;
+  showFallback?: boolean;
+}) {
+  const key = name?.trim().toLowerCase() ?? "";
+  const defaultColor = stickerDefaults.get(key);
+  if (!defaultColor) {
+    return color || showFallback ? (
+      <Emblem index={index} background={color && stickerColors[color]} />
+    ) : null;
+  }
+  return (
+    <svg aria-hidden className="emblem player-sticker" viewBox="0 0 384 384">
+      <circle
+        cx="192"
+        cy="192"
+        r="190"
+        fill={stickerColors[color ?? defaultColor]}
+      />
+      <image
+        href={`/player-stickers/${key}.webp`}
+        x="20"
+        y="16"
+        width="344"
+        height="352"
+      />
+    </svg>
+  );
+}
+
 // Each seat keeps its symbol and ink pairing when the standings reorder.
-export function Emblem({ index = 0 }: { index?: number }) {
+export function Emblem({
+  index = 0,
+  background,
+}: {
+  index?: number;
+  background?: string;
+}) {
   const ink = colors[index % colors.length];
   const accent =
     colors[(index + 3 + Math.floor(index / colors.length)) % colors.length];
@@ -90,6 +135,7 @@ export function Emblem({ index = 0 }: { index?: number }) {
       strokeLinejoin="round"
       style={{ animationDelay: -index * 0.7 + "s" }}
     >
+      {background && <circle r="57" fill={background} stroke="none" />}
       {glyph === 6 && (
         <g>
           <path
