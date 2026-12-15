@@ -106,6 +106,18 @@
 .lobby .roster ol {
   gap: clamp(12px, 3vh, 32px) 0;
 }
+.studio .player-sticker {
+  box-sizing: border-box;
+  border-radius: 50%;
+  padding: 4px;
+}
+.lobby .roster li:has(.player-sticker),
+.studio .seat-strip li:has(.player-sticker) {
+  min-width: 110px;
+}
+.studio .seat-icon:has(.player-sticker) {
+  width: 100px;
+}
 .lobby .roster li {
   width: 24%;
   gap: 0;
@@ -886,6 +898,9 @@
 }
 .champions .emblem {
   width: clamp(82px, 18vh, 180px);
+  margin: auto;
+}
+.champions .player-sticker {
   margin: auto;
 }
 .final .roster {

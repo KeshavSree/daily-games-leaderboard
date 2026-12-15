@@ -69,6 +69,8 @@
   flex: none;
 }
 .player-sticker {
+  display: block;
+  flex: none;
   animation: sticker-rock 2.4s step-end infinite;
 }
 @keyframes sticker-rock {
@@ -253,8 +255,8 @@
   margin-top: 0;
 }
 .nickname-field .player-sticker {
-  width: 44px;
-  height: 44px;
+  filter: drop-shadow(0.6px 0 0 white) drop-shadow(-0.6px 0 0 white)
+    drop-shadow(0 0.6px 0 white) drop-shadow(0 -0.6px 0 white);
 }
 .ticket .primary {
   grid-column: 1/-1;

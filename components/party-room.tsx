@@ -288,7 +288,12 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
                         value={name}
                         onChange={(event) => setName(event.target.value)}
                       />
-                      <PlayerEmblem name={name} index={0} showFallback={false} />
+                      <PlayerEmblem
+                        name={name}
+                        index={0}
+                        showFallback={false}
+                        cutout
+                      />
                     </span>
                   </label>
                   <button className="primary" disabled={joining}>

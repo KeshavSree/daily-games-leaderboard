@@ -116,6 +116,9 @@ export const stickerDefaults = new Map<string, StickerColor>([
   ["yohann", "Gold"],
   ["sehej", "Lavender"],
 ]);
+export function stickerImagePath(key: string) {
+  return `/player-stickers/${key}.webp`;
+}
 export function isStickerColor(color: unknown): color is StickerColor {
   return typeof color === "string" && Object.hasOwn(stickerColors, color);
 }

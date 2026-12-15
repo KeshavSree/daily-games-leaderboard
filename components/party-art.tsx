@@ -1,4 +1,9 @@
-import { stickerColors, stickerDefaults, type StickerColor } from "@/lib/party";
+import {
+  stickerColors,
+  stickerDefaults,
+  stickerImagePath,
+  type StickerColor,
+} from "@/lib/party";
 
 // Gauntlet's lettering shares a baseline at 164 and a common x-height of 108.
 const tee =
@@ -80,11 +85,13 @@ export function PlayerEmblem({
   index,
   color,
   showFallback = true,
+  cutout = false,
 }: {
   name?: string;
   index: number;
   color?: StickerColor;
   showFallback?: boolean;
+  cutout?: boolean;
 }) {
   const key = name?.trim().toLowerCase() ?? "";
   const defaultColor = stickerDefaults.get(key);
@@ -94,21 +101,18 @@ export function PlayerEmblem({
     ) : null;
   }
   return (
-    <svg aria-hidden className="emblem player-sticker" viewBox="0 0 384 384">
-      <circle
-        cx="192"
-        cy="192"
-        r="190"
-        fill={stickerColors[color ?? defaultColor]}
-      />
-      <image
-        href={`/player-stickers/${key}.webp`}
-        x="20"
-        y="16"
-        width="344"
-        height="352"
-      />
-    </svg>
+    <img
+      className="player-sticker"
+      alt=""
+      src={stickerImagePath(key)}
+      width={100}
+      height={100}
+      style={
+        cutout
+          ? undefined
+          : { backgroundColor: stickerColors[color ?? defaultColor] }
+      }
+    />
   );
 }
 
