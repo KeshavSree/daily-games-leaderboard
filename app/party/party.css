@@ -245,11 +245,8 @@
   color: #c1a894;
 }
 .nickname-field {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 100px;
-  min-height: 100px;
-  align-items: center;
-  gap: 8px;
+  display: block;
+  position: relative;
   margin-top: 10px;
 }
 .ticket form .nickname-field input:not([type="checkbox"]) {
@@ -257,6 +254,11 @@
   margin-top: 0;
 }
 .nickname-field .player-sticker {
+  position: absolute;
+  left: calc(100% + 12px);
+  top: 50%;
+  translate: 0 -50%;
+  pointer-events: none;
   filter: drop-shadow(0.6px 0 0 white) drop-shadow(-0.6px 0 0 white)
     drop-shadow(0 0.6px 0 white) drop-shadow(0 -0.6px 0 white);
 }
@@ -675,6 +677,10 @@
   }
   .ticket label {
     font-size: 14px;
+  }
+  .nickname-field .player-sticker {
+    left: min(calc(100% + 12px), calc(50% + 50vw - 110px));
+    top: calc(50% - 8px);
   }
   .welcome:has(input:focus) .pupil {
     translate: 0 4px;
