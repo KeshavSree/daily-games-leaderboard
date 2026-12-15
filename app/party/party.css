@@ -75,10 +75,10 @@
 }
 @keyframes sticker-rock {
   0%, 100% {
-    rotate: -5deg;
+    rotate: -10deg;
   }
   50% {
-    rotate: 5deg;
+    rotate: 10deg;
   }
 }
 .ensemble .emblem {
@@ -245,7 +245,9 @@
   color: #c1a894;
 }
 .nickname-field {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 100px;
+  min-height: 100px;
   align-items: center;
   gap: 8px;
   margin-top: 10px;
