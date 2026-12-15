@@ -99,6 +99,7 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
   const [connected, setConnected] = useState(true);
   const [joining, setJoining] = useState(false);
   const [pendingColor, setPendingColor] = useState<StickerColor | null>(null);
+  const colorSave = useRef<{ latest: StickerColor } | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -122,6 +123,8 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
   }, []);
 
   const activate = useCallback((credentials: Credentials | null) => {
+    colorSave.current = null;
+    setPendingColor(null);
     sessionRef.current = credentials;
     setSession(credentials);
     try {
@@ -235,12 +238,25 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
   async function chooseColor(color: StickerColor) {
     setPendingColor(color);
     setError("");
-    try {
-      await mutate("sticker-color", { color });
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setPendingColor(null);
+    if (colorSave.current) {
+      colorSave.current.latest = color;
+      return;
+    }
+    // Save in order so a slower request cannot overwrite a newer pick.
+    const save = { latest: color };
+    colorSave.current = save;
+    while (colorSave.current === save) {
+      const choice = save.latest;
+      try {
+        await mutate("sticker-color", { color: choice });
+      } catch (cause) {
+        if (colorSave.current === save && save.latest === choice)
+          setError(errorMessage(cause));
+      }
+      if (colorSave.current === save && save.latest === choice) {
+        colorSave.current = null;
+        setPendingColor(null);
+      }
     }
   }
 
@@ -445,8 +461,8 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
           </p>
         )}
         {!current && ownSeat && !room.finished && (
-          <fieldset className="sticker-picker" disabled={pendingColor !== null}>
-            <legend>Sticker background</legend>
+          <fieldset className="sticker-picker">
+            <legend>Sticker outline</legend>
             {(Object.keys(stickerColors) as StickerColor[]).map((color) => (
               <button
                 key={color}
@@ -456,9 +472,7 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
                 aria-pressed={selectedColor === color}
                 style={{ backgroundColor: stickerColors[color] }}
                 onClick={() => void chooseColor(color)}
-              >
-                {selectedColor === color && <Check size={18} aria-hidden />}
-              </button>
+              />
             ))}
           </fieldset>
         )}

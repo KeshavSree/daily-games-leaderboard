@@ -259,8 +259,6 @@
   top: 50%;
   translate: 0 -50%;
   pointer-events: none;
-  filter: drop-shadow(0.6px 0 0 white) drop-shadow(-0.6px 0 0 white)
-    drop-shadow(0 0.6px 0 white) drop-shadow(0 -0.6px 0 white);
 }
 .ticket .primary {
   grid-column: 1/-1;

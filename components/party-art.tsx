@@ -1,3 +1,4 @@
+import { useId } from "react";
 import {
   stickerColors,
   stickerDefaults,
@@ -93,36 +94,61 @@ export function PlayerEmblem({
   showFallback?: boolean;
   cutout?: boolean;
 }) {
+  const filterId = useId();
   const key = name?.trim().toLowerCase() ?? "";
   const defaultColor = stickerDefaults.get(key);
   if (!defaultColor) {
     return color || showFallback ? (
-      <Emblem index={index} background={color && stickerColors[color]} />
+      <Emblem index={index} outline={color && stickerColors[color]} />
     ) : null;
   }
   return (
-    <img
+    <svg
+      aria-hidden="true"
       className="player-sticker"
-      alt=""
-      src={stickerImagePath(key)}
-      width={100}
-      height={100}
-      style={
-        cutout
-          ? undefined
-          : { backgroundColor: stickerColors[color ?? defaultColor] }
-      }
-    />
+      width="100"
+      height="100"
+      viewBox="-2 -2 104 104"
+    >
+      <defs>
+        <filter
+          id={filterId}
+          colorInterpolationFilters="sRGB"
+          primitiveUnits="userSpaceOnUse"
+        >
+          <feMorphology
+            in="SourceAlpha"
+            operator="dilate"
+            radius="1"
+            result="silhouette"
+          />
+          <feFlood
+            floodColor={cutout ? "white" : stickerColors[color ?? defaultColor]}
+          />
+          <feComposite in2="silhouette" operator="in" result="outline" />
+          {/* Cover the white rim baked into the photo while preserving its interior colors. */}
+          <feMorphology in="SourceAlpha" operator="erode" radius="2.5" />
+          <feComposite in="SourceGraphic" operator="in" />
+          <feComposite in2="outline" operator="over" />
+        </filter>
+      </defs>
+      <image
+        width="100"
+        height="100"
+        href={stickerImagePath(key)}
+        filter={`url(#${filterId})`}
+      />
+    </svg>
   );
 }
 
 // Each seat keeps its symbol and ink pairing when the standings reorder.
 export function Emblem({
   index = 0,
-  background,
+  outline,
 }: {
   index?: number;
-  background?: string;
+  outline?: string;
 }) {
   const ink = colors[index % colors.length];
   const accent =
@@ -134,12 +160,11 @@ export function Emblem({
       className="emblem"
       viewBox="-58 -58 116 116"
       fill={ink}
-      stroke={cream}
+      stroke={outline ?? cream}
       strokeWidth="2.4"
       strokeLinejoin="round"
       style={{ animationDelay: -index * 0.7 + "s" }}
     >
-      {background && <circle r="57" fill={background} stroke="none" />}
       {glyph === 6 && (
         <g>
           <path

@@ -106,11 +106,6 @@
 .lobby .roster ol {
   gap: clamp(12px, 3vh, 32px) 0;
 }
-.studio .player-sticker {
-  box-sizing: border-box;
-  border-radius: 50%;
-  padding: 4px;
-}
 .lobby .roster li:has(.player-sticker),
 .studio .seat-strip li:has(.player-sticker) {
   min-width: 110px;
@@ -1032,7 +1027,7 @@
 .studio .stage .score-peek .roster li {
   padding: 4px 0;
 }
-.studio .stage .score-peek .roster svg {
+.studio .stage .score-peek .roster svg:not(.player-sticker) {
   width: 34px;
 }
 @media (max-width: 660px) {
@@ -1251,6 +1246,8 @@
   color: #231820;
 }
 .sticker-picker button[aria-pressed="true"] {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
+  box-shadow: 0 0 0 3px white;
+}
+.studio .sticker-picker button:is(:hover, :active) {
+  transform: none;
 }
