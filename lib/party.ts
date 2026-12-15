@@ -109,6 +109,7 @@ export const stickerColors = {
 } as const;
 export type StickerColor = keyof typeof stickerColors;
 export const stickerDefaults = new Map<string, StickerColor>([
+  ["bisti", "Blue"],
   ["caleb", "Orange"],
   ["karthik", "Blue"],
   ["keshav", "Lime"],
@@ -126,7 +127,17 @@ export type Seat = { id: string; name: string; stickerColor?: StickerColor };
 export type RoundPhase =
   "countdown" | "playing" | "awaiting-reveal" | "revealed";
 export type PartyScore = { playerId: string; score: number };
+export const wheelDuration = 3200;
+export type TieWheel = {
+  finalists: string[];
+  selected: number;
+  spunAt: number;
+} & (
+  { kind: "game"; options: PartyGame[] } | { kind: "winner"; options: string[] }
+);
+
 export type Round = {
+  tiebreaker?: boolean;
   id: string;
   game: PartyGame;
   date: string;
@@ -157,6 +168,8 @@ export type RoomView = {
   isHost: boolean;
   playerId: string | null;
   finished: boolean;
+  wheel?: TieWheel;
+  winnerId?: string;
   lineup: PartyGame[] | null;
   playSeconds: PlayDuration[];
   players: Seat[];
@@ -199,18 +212,81 @@ export function rankRound(round: Pick<Round, "game" | "scores" | "playerIds">) {
   });
 }
 
-export function partyStandings(room: RoomView) {
-  const totals = room.players.map((seat) => ({ ...seat, points: 0 }));
+type StandingsRoom = { players: Seat[]; rounds: Round[]; winnerId?: string };
+
+export function partyStandings(room: StandingsRoom) {
+  const totals = room.players.map(({ id, name, stickerColor }) => ({
+    id,
+    name,
+    stickerColor,
+    points: 0,
+  }));
+  const tieRanks: Map<string, number>[] = [];
   for (const round of room.rounds) {
-    if (round.phase !== "revealed") continue;
-    for (const result of rankRound(round)) {
+    if (round.closedAt == null) continue;
+    const ranked = rankRound(round);
+    if (round.tiebreaker) {
+      tieRanks.push(new Map(ranked.map((row) => [row.playerId, row.rank])));
+      continue;
+    }
+    for (const result of ranked) {
       const player = totals.find((seat) => seat.id === result.playerId);
       if (player) player.points += result.points;
     }
   }
-  return totals.sort(
-    (a, b) => b.points - a.points || a.name.localeCompare(b.name),
+  return totals.sort((a, b) => {
+    if (a.points !== b.points) return b.points - a.points;
+    if (a.id === room.winnerId) return -1;
+    if (b.id === room.winnerId) return 1;
+    for (const ranks of tieRanks) {
+      const difference =
+        (ranks.get(a.id) ?? Infinity) - (ranks.get(b.id) ?? Infinity);
+      if (difference) return difference;
+    }
+    return a.name.localeCompare(b.name);
+  });
+}
+
+export function firstPlaceFinalists(room: StandingsRoom) {
+  const round = room.rounds.at(-1);
+  if (round?.tiebreaker) {
+    const leaders = rankRound(round).filter((row) => row.rank === 1);
+    return leaders.length
+      ? leaders.map((row) => row.playerId)
+      : round.playerIds;
+  }
+  const standings = partyStandings(room);
+  return standings
+    .filter((row) => row.points > 0 && row.points === standings[0].points)
+    .map((row) => row.id);
+}
+
+export function drawTieWheel(
+  finalists: string[],
+  lineup: PartyGame[],
+  rounds: Round[],
+  spunAt: number,
+  pick: (count: number) => number,
+): TieWheel {
+  const unused = partyGames.filter(
+    (game) =>
+      !lineup.includes(game) && !rounds.some((round) => round.game === game),
   );
+  return unused.length
+    ? {
+        kind: "game",
+        options: unused,
+        selected: pick(unused.length),
+        finalists,
+        spunAt,
+      }
+    : {
+        kind: "winner",
+        options: finalists,
+        selected: pick(finalists.length),
+        finalists,
+        spunAt,
+      };
 }
 
 // Standings are sorted highest first. Tied players share a reveal.

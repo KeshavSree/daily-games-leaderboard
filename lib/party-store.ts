@@ -6,6 +6,7 @@ import type {
   PlayDuration,
   Round,
   Seat,
+  TieWheel,
   SetupDuration,
 } from "./party";
 
@@ -16,6 +17,8 @@ export type PartyState = {
   expiresAt: number;
   host: string;
   finished: boolean;
+  wheel?: TieWheel;
+  winnerId?: string;
   lineup?: PartyGame[];
   playSeconds?: PlayDuration[];
   setupSeconds?: SetupDuration;

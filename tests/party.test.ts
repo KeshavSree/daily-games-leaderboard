@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   finalRevealDelays,
+  partyGames,
+  drawTieWheel,
+  firstPlaceFinalists,
+  partyStandings,
   formatPartyScore,
   parseManualScore,
   phase,
@@ -355,4 +359,83 @@ test("manual score entry rejects blanks, partial numbers and malformed input", (
   ]) {
     assert.equal(parseManualScore("krillion", input), null);
   }
+});
+
+test("only a shared overall lead qualifies for a wheel", () => {
+  const players = ["A", "B", "C"].map((id) => ({ id, name: id }));
+  const first: Round = {
+    id: "1",
+    game: "krillion",
+    date,
+    startsAt: 1,
+    endsAt: 2,
+    closedAt: 2,
+    live: false,
+    sharing: [],
+    playerIds: ["A", "B", "C"],
+    scores: [],
+  };
+  const room = { players, rounds: [first] };
+  assert.deepEqual(firstPlaceFinalists(room), []);
+  first.scores = [
+    { playerId: "B", score: 10 },
+    { playerId: "A", score: 5 },
+    { playerId: "C", score: 5 },
+  ];
+  assert.deepEqual(firstPlaceFinalists(room), ["B"]);
+  first.scores[1].score = 10;
+  assert.deepEqual(firstPlaceFinalists(room).sort(), ["A", "B"]);
+  const tie: Round = {
+    ...first,
+    id: "2",
+    game: "fermi",
+    tiebreaker: true,
+    playerIds: ["A", "B"],
+    scores: [],
+    closedAt: 3,
+  };
+  room.rounds.push(tie);
+  assert.deepEqual(firstPlaceFinalists(room), ["A", "B"]);
+  tie.scores = [
+    { playerId: "A", score: 4 },
+    { playerId: "B", score: 2 },
+  ];
+  assert.deepEqual(firstPlaceFinalists(room), ["B"]);
+  assert.deepEqual(
+    partyStandings({ ...room, winnerId: "B" }).map((p) => [p.id, p.points]),
+    [
+      ["B", 3],
+      ["A", 3],
+      ["C", 1],
+    ],
+  );
+});
+
+test("first-place draws exclude the lineup and all played games, then draw only among finalists", () => {
+  const finalists = ["B", "C"];
+  const lineup = partyGames.filter((g) => g !== "fermi" && g !== "perceptle");
+  const first = drawTieWheel(finalists, lineup, [], 10, (n) => n - 1);
+  assert.equal(first.kind, "game");
+  assert.deepEqual(first.options, ["perceptle", "fermi"]);
+  assert.equal(first.options[first.selected], "fermi");
+  const played = {
+    id: "t",
+    game: "fermi",
+    date,
+    startsAt: 1,
+    endsAt: 2,
+    closedAt: 2,
+    playerIds: finalists,
+    scores: [],
+    sharing: [],
+    live: false,
+    tiebreaker: true,
+  } satisfies Round;
+  assert.deepEqual(
+    drawTieWheel(finalists, lineup, [played], 20, () => 0).options,
+    ["perceptle"],
+  );
+  const last = drawTieWheel(finalists, [...partyGames], [], 30, (n) => n - 1);
+  assert.equal(last.kind, "winner");
+  assert.equal(last.options[last.selected], "C");
 });

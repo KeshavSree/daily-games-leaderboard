@@ -3,6 +3,10 @@ import { metric } from "@vercel/functions";
 import { dateInZone, parseScore } from "@/lib/games";
 import {
   isManualOnlyGame,
+  drawTieWheel,
+  firstPlaceFinalists,
+  wheelDuration,
+  type PartyGame,
   isRoundOpen,
   isStickerColor,
   parseManualScore,
@@ -26,7 +30,7 @@ import {
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const tokenPattern = /^[a-f0-9-]{36}$/;
 const maxPlayers = 24;
-const hostActions = ["start", "reveal", "live", "answer"];
+const hostActions = ["start", "reveal", "live", "answer", "advance-wheel"];
 const headers = { "Cache-Control": "no-store" };
 class PartyError extends Error {
   constructor(
@@ -61,7 +65,8 @@ function identity(room: PartyState, key: string) {
 function finished(room: PartyState) {
   return (
     room.finished ||
-    (!!room.lineup &&
+    (!room.wheel &&
+      !!room.lineup &&
       room.lineup.length === room.rounds.length &&
       room.rounds.at(-1)?.closedAt != null)
   );
@@ -70,6 +75,10 @@ function finished(room: PartyState) {
 function view(room: PartyState, key: string, revision: number): RoomView {
   const now = Date.now();
   const { isHost, playerId } = identity(room, key);
+  const wheel =
+    room.wheel?.kind === "winner" && now >= room.wheel.spunAt + wheelDuration
+      ? undefined
+      : room.wheel;
   if (!isHost && !playerId) throw new PartyError("Join the room first.", 401);
   const active = room.rounds.at(-1);
   const liveRound =
@@ -104,7 +113,9 @@ function view(room: PartyState, key: string, revision: number): RoomView {
     expiresAt: room.expiresAt,
     isHost,
     playerId,
-    finished: finished(room),
+    finished: !wheel && finished(room),
+    wheel,
+    winnerId: wheel ? undefined : room.winnerId,
     playSeconds:
       room.playSeconds ?? room.lineup?.map(() => defaultPlaySeconds) ?? [],
     lineup: room.lineup ?? null,
@@ -165,6 +176,31 @@ export async function GET(request: Request) {
   }
 }
 
+function startRound(
+  room: PartyState,
+  game: PartyGame,
+  seconds: number,
+  playerIds: string[],
+  now: number,
+  tiebreaker = false,
+) {
+  const startsAt = now + (room.setupSeconds ?? setupDurations[0]) * 1000;
+  room.rounds.push({
+    id: randomUUID(),
+    game,
+    date: dateInZone(new Date(startsAt)),
+    startsAt,
+    endsAt: startsAt + seconds * 1000,
+    closedAt: null,
+    playerIds,
+    tiebreaker,
+    sharing: [],
+    scores: [],
+    live: false,
+    offers: [],
+  });
+}
+
 function change(
   room: PartyState,
   key: string,
@@ -183,7 +219,7 @@ function change(
       throw new PartyError(
         "Use a separate player session to join as a contestant.",
       );
-    if (finished(room) || unrevealed)
+    if (finished(room) || room.wheel || round?.tiebreaker || unrevealed)
       throw new PartyError("This room accepts players between rounds.");
     if (room.players.length >= maxPlayers)
       throw new PartyError("The room is full.");
@@ -220,7 +256,7 @@ function change(
         "Set play times for the entire lineup before starting.",
         409,
       );
-    if (finished(room) || unrevealed || !room.players.length)
+    if (finished(room) || room.wheel || unrevealed || !room.players.length)
       throw new PartyError(
         "A round can start once players have joined and any previous results have been revealed.",
       );
@@ -272,28 +308,54 @@ function change(
     const game = room.lineup[index];
     if (!game) throw new PartyError("The lineup is complete.", 409);
     const seconds = room.playSeconds?.[index] ?? defaultPlaySeconds;
-    const startsAt = now + (room.setupSeconds ?? setupDurations[0]) * 1000;
-    room.rounds.push({
-      id: randomUUID(),
+    startRound(
+      room,
       game,
-      date: dateInZone(new Date(startsAt)),
-      startsAt,
-      endsAt: startsAt + seconds * 1000,
-      closedAt: null,
-      playerIds: room.players.map((p) => p.id),
-      sharing: [],
-      scores: [],
-      live: false,
-      offers: [],
-    });
+      seconds,
+      room.players.map((player) => player.id),
+      now,
+    );
     return true;
   }
   if (!round || round.id !== body.roundId)
     throw new PartyError("That round is over.", 409);
+  if (action === "advance-wheel") {
+    const wheel = room.wheel;
+    if (wheel?.kind !== "game" || now < wheel.spunAt + wheelDuration)
+      throw new PartyError("Wait for the wheel to finish.", 409);
+    delete room.wheel;
+    startRound(
+      room,
+      wheel.options[wheel.selected],
+      defaultPlaySeconds,
+      wheel.finalists,
+      now,
+      true,
+    );
+    return true;
+  }
   if (action === "reveal") {
     if (!unrevealed) return false;
     round.closedAt = now;
-    room.finished = finished(room);
+    if (round.tiebreaker || room.rounds.length === room.lineup?.length) {
+      const leaders = firstPlaceFinalists(room);
+      if (leaders.length > 1) {
+        room.wheel = drawTieWheel(
+          leaders,
+          room.lineup ?? [],
+          room.rounds,
+          now,
+          randomInt,
+        );
+        if (room.wheel.kind === "winner") {
+          room.winnerId = room.wheel.options[room.wheel.selected];
+          room.finished = true;
+        }
+      } else {
+        room.winnerId = leaders[0];
+        room.finished = true;
+      }
+    }
     round.offers = [];
     return true;
   }
@@ -415,6 +477,7 @@ export async function POST(request: Request) {
         "create",
         "join",
         "sticker-color",
+        "advance-wheel",
         "start",
         "reveal",
         "result",

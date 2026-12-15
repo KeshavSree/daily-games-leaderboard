@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -18,6 +19,8 @@ import {
 import { ArrowRight, Tv, Copy, LogOut, Crown, Check } from "lucide-react";
 import {
   finalRevealDelays,
+  wheelDuration,
+  type TieWheel,
   formatPartyScore,
   isManualOnlyGame,
   isRoundOpen,
@@ -44,6 +47,9 @@ import {
 } from "@/lib/party";
 import { scanGameTab, shareGameTab } from "@/lib/party-video";
 import { HostFeeds, usePlayerFeed, type RoomMutation } from "./party-live";
+
+const scoreHoldMs = 3800;
+const rowMoveMs = 900;
 
 const storageKey = "daily-party-session";
 
@@ -229,6 +235,27 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
 
   const current = room?.rounds.at(-1);
   const result = resultStage(current?.closedAt, !!room?.finished);
+  const firstPlaceRow = useRef<HTMLLIElement>(null);
+  const [announcedRound, setAnnouncedRound] = useState<string | null>(null);
+  const finalRoundId = result === "final" ? current?.id : undefined;
+
+  useEffect(() => {
+    const row = firstPlaceRow.current;
+    if (!finalRoundId || !row) return;
+    let active = true;
+    let pause: ReturnType<typeof setTimeout>;
+    // Reduced-motion rows are already visible. The same pause lets the board lead.
+    const reveals = row.getAnimations().map((animation) => animation.finished);
+    Promise.allSettled(reveals).then(() => {
+      if (active)
+        pause = setTimeout(() => setAnnouncedRound(finalRoundId), 350);
+    });
+    return () => {
+      active = false;
+      clearTimeout(pause);
+    };
+  }, [finalRoundId]);
+
   const ownSeat = room?.players.find((seat) => seat.id === room.playerId);
   const selectedColor =
     pendingColor ??
@@ -331,17 +358,22 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
       </main>
     );
 
-  const showBoard = result === "scores";
+  const showBoard = result === "scores" && !room.wheel;
   const finale = result === "final";
   const liveRound = current && current.phase !== "revealed";
   const standings = current
     ? partyStandings(room)
     : room.players.map((player) => ({ ...player, points: 0 }));
-  const winners = standings.filter(
-    (p) => p.points > 0 && p.points === standings[0].points,
+  const winners = standings.filter((p) =>
+    room.winnerId
+      ? p.id === room.winnerId
+      : p.points > 0 && p.points === standings[0].points,
   );
   const revealDelays = finale ? finalRevealDelays(standings) : undefined;
-  const winnerDelay = revealDelays?.get(standings[0]?.points) ?? 0;
+  const topDelay = revealDelays?.get(standings[0]?.points) ?? 0;
+  const winnerDelay =
+    topDelay +
+    (room.winnerId && standings[1]?.points === standings[0]?.points ? 1500 : 0);
   const roster = (
     <section
       className={standings.length > 8 ? "roster crowded" : "roster"}
@@ -359,10 +391,13 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
           {standings.map((player, seat) => (
             <li
               key={player.id}
+              ref={finale && seat === 0 ? firstPlaceRow : undefined}
               style={{
                 animationDelay:
-                  (revealDelays?.get(player.points) ?? Math.min(8, seat) * 55) +
-                  "ms",
+                  (finale && player.id === room.winnerId
+                    ? winnerDelay
+                    : (revealDelays?.get(player.points) ??
+                      Math.min(8, seat) * 55)) + "ms",
               }}
             >
               <PlayerEmblem
@@ -376,8 +411,9 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
               />
               <span>
                 {room.finished &&
-                  player.points === standings[0].points &&
-                  player.points > 0 && <Crown size={22} />}{" "}
+                  winners.some((winner) => winner.id === player.id) && (
+                    <Crown size={22} />
+                  )}{" "}
                 {player.name}
               </span>
               {room.rounds.length > 0 && <strong>{player.points} pts</strong>}
@@ -476,34 +512,43 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
             ))}
           </fieldset>
         )}
-        {room.lineup && room.lineup.length > 1 && !room.finished && (
-          <section className="lineup" aria-label="Game lineup">
-            <ol>
-              {room.lineup.map((game, index) => (
-                <li
-                  key={game}
-                  aria-current={
-                    index === room.rounds.length - 1 ? "step" : undefined
-                  }
-                >
-                  {partyGameNames[game]}
-                </li>
-              ))}
-            </ol>
-          </section>
-        )}
+        {room.lineup &&
+          room.lineup.length > 1 &&
+          !room.finished &&
+          !room.wheel &&
+          !current?.tiebreaker && (
+            <section className="lineup" aria-label="Game lineup">
+              <ol>
+                {room.lineup.map((game, index) => (
+                  <li
+                    key={game}
+                    aria-current={
+                      index === room.rounds.length - 1 ? "step" : undefined
+                    }
+                  >
+                    {partyGameNames[game]}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
         <div className="broadcast">
           {finale && (
-            <section className="champions">
+            <section
+              className="champions"
+              data-pending={
+                winners.length > 0 && announcedRound !== finalRoundId
+              }
+            >
               <Wordmark />
-              <h2 style={{ animationDelay: winnerDelay + "ms" }}>
+              <h2>
                 {winners.length > 1
                   ? "Joint winners"
                   : winners.length
                     ? "Winner"
                     : "No scores"}
               </h2>
-              <div style={{ animationDelay: winnerDelay + "ms" }}>
+              <div>
                 {winners.map((winner) => (
                   <div key={winner.id}>
                     <PlayerEmblem
@@ -517,7 +562,18 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
               </div>
             </section>
           )}
-          {showBoard && current && <ScoreBoard room={room} round={current} />}
+          {room.wheel && current && (
+            <TieSpinner
+              key={current.id}
+              wheel={room.wheel}
+              room={room}
+              roundId={current.id}
+              mutate={mutate}
+            />
+          )}
+          {showBoard && current && (
+            <ScoreBoard key={current.id} room={room} round={current} />
+          )}
           {liveRound && !finale && (
             <CurrentRound
               key={current.id}
@@ -526,7 +582,7 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
               mutate={mutate}
             />
           )}
-          {room.isHost && !room.finished && (
+          {room.isHost && !room.finished && !room.wheel && (
             <HostControls room={room} mutate={mutate} />
           )}
           {liveRound ? (
@@ -593,7 +649,7 @@ function HostControls({
             disabled={busy}
             onClick={() => void run("reveal", { roundId: current.id })}
           >
-            {room.lineup?.length === room.rounds.length
+            {current.tiebreaker || room.lineup?.length === room.rounds.length
               ? "Reveal final standings"
               : "Reveal results"}
           </button>
@@ -724,7 +780,14 @@ function HostControls({
               )}
               <button
                 className="start-round"
-                disabled={busy || !room.players.length || !nextGame}
+                disabled={
+                  busy ||
+                  !room.players.length ||
+                  !nextGame ||
+                  (current?.closedAt != null &&
+                    room.serverTime - current.closedAt <
+                      scoreHoldMs + rowMoveMs)
+                }
               >
                 {choosingLineup
                   ? !room.players.length
@@ -762,12 +825,149 @@ type ActiveCapture = { stream: MediaStream; stopScan?: () => void };
 
 type Current = RoomView["rounds"][number];
 
+const boardColors = [
+  "#f97346",
+  "#f59b62",
+  "#ef91a8",
+  "#f7c4ba",
+  "#ffbe5e",
+  "#ecd968",
+  "#9ecbc6",
+  "#b3c679",
+];
+
+function TieSpinner({
+  wheel,
+  room,
+  roundId,
+  mutate,
+}: {
+  wheel: TieWheel;
+  room: RoomView;
+  roundId: string;
+  mutate: RoomMutation;
+}) {
+  const [elapsed] = useState(() => Math.max(0, room.serverTime - wheel.spunAt));
+  const [landed, setLanded] = useState(elapsed >= wheelDuration);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setLanded(true),
+      Math.max(0, wheelDuration - elapsed),
+    );
+    return () => clearTimeout(timer);
+  }, [elapsed]);
+  const name = (id: string) =>
+    room.players.find((p) => p.id === id)?.name ?? id;
+  const labels =
+    wheel.kind === "game"
+      ? wheel.options.map((game) => partyGameNames[game])
+      : wheel.options.map(name);
+  const degrees = 360 / labels.length;
+  const stops = labels.map(
+    (_, i) =>
+      `${boardColors[i % boardColors.length]} ${i * degrees}deg ${(i + 1) * degrees}deg`,
+  );
+  async function start() {
+    setBusy(true);
+    setError("");
+    try {
+      await mutate("advance-wheel", { roundId });
+    } catch (cause) {
+      setError(errorMessage(cause));
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="tie-spinner">
+      <h2>Tied for first</h2>
+      <p>{wheel.finalists.map(name).join(" · ")}</p>
+      <div className="wheel-frame" aria-hidden="true">
+        <div
+          className="wheel-disc"
+          style={{
+            background: `conic-gradient(${stops.join(",")})`,
+            transform: `rotate(${1800 - (wheel.selected + 0.5) * degrees}deg)`,
+            animationDuration: wheelDuration + "ms",
+            animationDelay: -elapsed + "ms",
+          }}
+        >
+          {labels.map((label, i) => (
+            <span
+              key={i}
+              style={{ transform: `rotate(${(i + 0.5) * degrees - 90}deg)` }}
+            >
+              <b>{label}</b>
+            </span>
+          ))}
+        </div>
+      </div>
+      <p role="status">
+        {landed
+          ? labels[wheel.selected]
+          : wheel.kind === "game"
+            ? "Picking a tiebreaker game…"
+            : "Picking the winner…"}
+      </p>
+      {landed &&
+        wheel.kind === "game" &&
+        (room.isHost ? (
+          <button disabled={busy} onClick={() => void start()}>
+            Start {labels[wheel.selected]}
+          </button>
+        ) : (
+          <p>Waiting for the host to start.</p>
+        ))}
+      {error && <p role="alert">{error}</p>}
+    </section>
+  );
+}
+
 function ScoreBoard({ room, round }: { room: RoomView; round: Current }) {
   const ranked = rankRound(round);
-  const ownRow = useRef<HTMLTableRowElement>(null);
+  const prior = partyStandings({ ...room, rounds: room.rounds.slice(0, -1) });
+  const [elapsed] = useState(() =>
+    Math.max(0, room.serverTime - (round.closedAt ?? room.serverTime)),
+  );
+  const [moved, setMoved] = useState(elapsed >= scoreHoldMs);
+  const body = useRef<HTMLTableSectionElement>(null);
+  const previousTops = useRef(new Map<string, number>());
   useEffect(() => {
-    ownRow.current?.scrollIntoView({ block: "nearest" });
-  }, []);
+    if (elapsed >= scoreHoldMs) return;
+    const timer = setTimeout(() => {
+      for (const row of Array.from(body.current?.rows ?? []))
+        previousTops.current.set(row.dataset.player!, row.offsetTop);
+      setMoved(true);
+    }, scoreHoldMs - elapsed);
+    return () => clearTimeout(timer);
+  }, [elapsed]);
+  useLayoutEffect(() => {
+    if (!moved || !body.current) return;
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      for (const row of body.current.rows) {
+        const oldTop = previousTops.current.get(row.dataset.player!);
+        if (oldTop != null && oldTop !== row.offsetTop) {
+          row.animate(
+            [
+              { translate: `0 ${oldTop - row.offsetTop}px` },
+              { translate: "0 0" },
+            ],
+            { duration: rowMoveMs, easing: "cubic-bezier(.2,.7,.2,1)" },
+          );
+        }
+      }
+    }
+    previousTops.current.clear();
+    const timer = setTimeout(
+      () =>
+        body.current
+          ?.querySelector('tr[aria-current="true"]')
+          ?.scrollIntoView({ block: "nearest" }),
+      rowMoveMs,
+    );
+    return () => clearTimeout(timer);
+  }, [moved]);
   return (
     <section className="score-board">
       <h2>Scores</h2>
@@ -780,15 +980,22 @@ function ScoreBoard({ room, round }: { room: RoomView; round: Current }) {
             <th>Total</th>
           </tr>
         </thead>
-        <tbody>
-          {partyStandings(room).map((player, i) => {
+        <tbody ref={body}>
+          {(moved ? partyStandings(room) : prior).map((player, i) => {
             const result = ranked.find((entry) => entry.playerId === player.id);
             return (
               <tr
                 key={player.id}
-                ref={room.playerId === player.id ? ownRow : undefined}
+                data-player={player.id}
                 aria-current={room.playerId === player.id ? "true" : undefined}
-                style={{ animationDelay: Math.min(i, 9) * 0.07 + "s" }}
+                style={{
+                  backgroundColor:
+                    boardColors[
+                      room.players.findIndex((p) => p.id === player.id) %
+                        boardColors.length
+                    ],
+                  animationDelay: Math.min(i, 9) * 0.07 + "s",
+                }}
               >
                 <th scope="row">{player.name}</th>
                 <td>
@@ -801,7 +1008,9 @@ function ScoreBoard({ room, round }: { room: RoomView; round: Current }) {
                     "—"
                   )}
                 </td>
-                <td>+{result?.points ?? 0}</td>
+                <td>
+                  <span className="points-earned">+{result?.points ?? 0}</span>
+                </td>
                 <td>{player.points}</td>
               </tr>
             );
@@ -1079,7 +1288,10 @@ function CurrentRound({
     <section className="on-air">
       <div className="cue" key={round.phase}>
         <small>
-          Round {room.rounds.length} ·{" "}
+          {round.tiebreaker
+            ? "First-place tiebreaker"
+            : `Round ${room.rounds.length}`}{" "}
+          ·{" "}
           {!open
             ? "Round over"
             : now < round.startsAt
