@@ -114,6 +114,10 @@ export const stickerDefaults = new Map<string, StickerColor>([
   ["advait", "Lime"],
   ["soumish", "Lavender"],
 ]);
+export function stickerKey(name?: string) {
+  const key = name?.trim().toLowerCase() ?? "";
+  return key === "sounish" ? "soumish" : key;
+}
 export function stickerImagePath(key: string) {
   return `/player-stickers/${key}.webp`;
 }

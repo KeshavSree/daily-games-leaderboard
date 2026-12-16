@@ -3,6 +3,7 @@ import {
   stickerColors,
   stickerDefaults,
   stickerImagePath,
+  stickerKey,
   type StickerColor,
 } from "@/lib/party";
 
@@ -95,7 +96,7 @@ export function PlayerEmblem({
   cutout?: boolean;
 }) {
   const filterId = useId();
-  const key = name?.trim().toLowerCase() ?? "";
+  const key = stickerKey(name);
   const defaultColor = stickerDefaults.get(key);
   if (!defaultColor) {
     return color || showFallback ? (

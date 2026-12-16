@@ -33,6 +33,7 @@ import {
   resultStage,
   stickerColors,
   stickerDefaults,
+  stickerKey,
   type StickerColor,
   roomCodePattern,
   roundDurations,
@@ -261,7 +262,7 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
   const selectedColor =
     pendingColor ??
     ownSeat?.stickerColor ??
-    stickerDefaults.get(ownSeat?.name.toLowerCase() ?? "");
+    stickerDefaults.get(stickerKey(ownSeat?.name));
 
   async function chooseColor(color: StickerColor) {
     setPendingColor(color);
