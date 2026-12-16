@@ -122,8 +122,7 @@
 }
 .controls,
 .roster,
-.on-air,
-.stage details {
+.on-air {
   background: var(--milk);
   color: var(--ink);
   border: 2px solid #8c4b23;
@@ -438,7 +437,6 @@
   margin: 0;
 }
 .roster li,
-.stage details li,
 .on-air li {
   display: flex;
   align-items: center;
@@ -524,25 +522,15 @@
   animation: pop 0.32s both;
 }
 .on-air p,
-.on-air ul,
-.stage details ol {
+.on-air ul {
   margin-top: 16px;
 }
 .on-air :is(a, button),
 .controls > button {
   margin: 14px 4px 4px;
 }
-.on-air li b,
-.stage details li b {
+.on-air li b {
   color: #992149;
-}
-.stage details {
-  padding: 17px 26px;
-  margin-top: 28px;
-}
-.stage summary {
-  cursor: pointer;
-  font-weight: 900;
 }
 .final .roster li:has(span svg) {
   background: var(--gold);
@@ -744,25 +732,4 @@
     animation: none !important;
     transition: none !important;
   }
-}
-.party-preview {
-  display: block;
-  max-width: 100%;
-  width: 28rem;
-  aspect-ratio: 16/9;
-  object-fit: contain;
-  background: #111;
-}
-.party-preview[hidden] {
-  display: none;
-}
-.party-local-preview {
-  width: 15rem;
-  margin-top: 0.5rem;
-}
-.party-feeds {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-  gap: 1rem;
-  margin-top: 1rem;
 }

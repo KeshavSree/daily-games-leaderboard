@@ -1,7 +1,6 @@
 import "server-only";
 import { admin, configured } from "./supabase";
 import type {
-  LiveOffer,
   PartyGame,
   PlayDuration,
   Round,
@@ -23,7 +22,7 @@ export type PartyState = {
   playSeconds?: PlayDuration[];
   setupSeconds?: SetupDuration;
   players: (Seat & { credential: string })[];
-  rounds: (Round & { offers: LiveOffer[]; puzzleKey?: string })[];
+  rounds: Round[];
 };
 type VersionedRoom = { version: number; state: PartyState };
 const local = globalThis as typeof globalThis & {

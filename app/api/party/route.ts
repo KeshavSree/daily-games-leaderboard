@@ -1,13 +1,12 @@
-import { createHash, createHmac, randomInt, randomUUID } from "node:crypto";
+import { createHash, randomInt, randomUUID } from "node:crypto";
 import { metric } from "@vercel/functions";
-import { dateInZone, parseScore } from "@/lib/games";
+import { dateInZone } from "@/lib/games";
 import {
-  isManualOnlyGame,
   drawTieWheel,
   firstPlaceFinalists,
   wheelDuration,
   type PartyGame,
-  isRoundOpen,
+  roundView,
   isStickerColor,
   parseManualScore,
   partyGames,
@@ -30,7 +29,7 @@ import {
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const tokenPattern = /^[a-f0-9-]{36}$/;
 const maxPlayers = 24;
-const hostActions = ["start", "reveal", "live", "answer", "advance-wheel"];
+const hostActions = ["start", "reveal", "advance-wheel"];
 const headers = { "Cache-Control": "no-store" };
 class PartyError extends Error {
   constructor(
@@ -80,34 +79,8 @@ function view(room: PartyState, key: string, revision: number): RoomView {
       ? undefined
       : room.wheel;
   if (!isHost && !playerId) throw new PartyError("Join the room first.", 401);
-  const active = room.rounds.at(-1);
-  const liveRound =
-    active?.live && isRoundOpen(phase(active, now)) ? active : undefined;
-  const liveOffers = liveRound
-    ? liveRound.offers.filter((offer) => isHost || offer.playerId === playerId)
-    : [];
-  const turnUrl = process.env.PARTY_TURN_URL;
-  const turnSecret = process.env.PARTY_TURN_SECRET;
-  const relay =
-    liveRound &&
-    turnUrl &&
-    turnSecret &&
-    (isHost || liveRound.playerIds.includes(playerId ?? ""))
-      ? (() => {
-          const username = `${Math.ceil(liveRound.endsAt / 1000) + 120}:${room.code}-${playerId ?? "host"}`;
-          return {
-            urls: turnUrl,
-            username,
-            credential: createHmac("sha1", turnSecret)
-              .update(username)
-              .digest("base64"),
-          };
-        })()
-      : undefined;
   return {
-    liveOffers,
     revision,
-    relay,
     code: room.code,
     serverTime: now,
     expiresAt: room.expiresAt,
@@ -124,21 +97,7 @@ function view(room: PartyState, key: string, revision: number): RoomView {
       name,
       stickerColor,
     })),
-    rounds: room.rounds.map(
-      ({ offers: _offers, puzzleKey: _puzzleKey, ...round }) => {
-        const stage = phase(round, now);
-        return {
-          ...round,
-          ownScore:
-            round.scores.find((entry) => entry.playerId === playerId)?.score ??
-            null,
-          submittedIds: round.scores.map((score) => score.playerId),
-          phase: stage,
-          scores: stage === "revealed" ? round.scores : [],
-          sharing: isRoundOpen(stage) ? round.sharing : [],
-        };
-      },
-    ),
+    rounds: room.rounds.map((round) => roundView(round, playerId, now)),
   };
 }
 
@@ -194,10 +153,7 @@ function startRound(
     closedAt: null,
     playerIds,
     tiebreaker,
-    sharing: [],
     scores: [],
-    live: false,
-    offers: [],
   });
 }
 
@@ -211,7 +167,6 @@ function change(
   const actor = identity(room, key);
   const round = room.rounds.at(-1);
   const stage = round && phase(round, now);
-  const open = isRoundOpen(stage);
   const unrevealed = round && stage !== "revealed";
   if (action === "join") {
     if (actor.playerId) return false;
@@ -356,99 +311,19 @@ function change(
         room.finished = true;
       }
     }
-    round.offers = [];
-    return true;
-  }
-  if (isManualOnlyGame(round.game) && action !== "manual-result")
-    throw new PartyError("Enter your score manually for this game.", 409);
-  if (action === "live") {
-    if (!open || typeof body.active !== "boolean" || round.live === body.active)
-      return false;
-    round.live = body.active;
-    if (!round.live) round.offers = [];
-    return true;
-  }
-  if (action === "answer" || action === "offer") {
-    if (!open || !round.live) return false;
-    if (
-      typeof body.id !== "string" ||
-      !tokenPattern.test(body.id) ||
-      typeof body.sdp !== "string" ||
-      body.sdp.length > 16_000 ||
-      !body.sdp.startsWith("v=0")
-    ) {
-      throw new PartyError("Invalid live video connection.");
-    }
-    if (action === "answer") {
-      const offer = round.offers.find((item) => item.id === body.id);
-      if (!offer || offer.answer) return false;
-      offer.answer = body.sdp;
-      return true;
-    }
-    if (!actor.playerId || !round.sharing.includes(actor.playerId))
-      throw new PartyError("Connect your game tab first.", 409);
-    if (round.offers.some((item) => item.id === body.id)) return false;
-    round.offers = round.offers.filter(
-      (item) => item.playerId !== actor.playerId,
-    );
-    round.offers.push({
-      id: body.id,
-      playerId: actor.playerId,
-      offer: body.sdp,
-    });
     return true;
   }
   const playerId = actor.playerId;
   if (!playerId || !round.playerIds.includes(playerId))
     throw new PartyError("You are not playing this round.", 403);
-  if (action === "sharing") {
-    if (!open || round.scores.some((entry) => entry.playerId === playerId))
-      return false;
-    const sharing = round.sharing.includes(playerId);
-    if (typeof body.active !== "boolean" || sharing === body.active)
-      return false;
-    if (body.active) round.sharing.push(playerId);
-    else {
-      round.sharing = round.sharing.filter((id) => id !== playerId);
-      round.offers = round.offers.filter((item) => item.playerId !== playerId);
-    }
-    return true;
-  }
-  if (action === "result" || action === "manual-result") {
+  if (action === "manual-result") {
     if (round.scores.some((score) => score.playerId === playerId)) return false;
     if (stage !== "playing")
       throw new PartyError("This round is not accepting scores.", 409);
-    let score;
-    if (action === "manual-result") {
-      score = parseManualScore(round.game, body.score);
-      if (score === null)
-        throw new PartyError("Enter a valid score for this game.");
-    } else {
-      if (!round.sharing.includes(playerId))
-        throw new PartyError("Connect your game tab first.", 409);
-      if (typeof body.raw !== "string" || body.raw.length > 400)
-        throw new PartyError("Invalid capture result.");
-      let result;
-      try {
-        result = parseScore(body.raw, round.date);
-      } catch {
-        throw new PartyError(
-          "The detected result does not match this daily puzzle.",
-        );
-      }
-      if (result.game !== round.game)
-        throw new PartyError("The detected result belongs to another game.");
-      if (round.puzzleKey && round.puzzleKey !== result.puzzleKey) {
-        throw new PartyError(
-          "The detected puzzle route does not match this round.",
-        );
-      }
-      round.puzzleKey = result.puzzleKey;
-      score = result.score;
-    }
+    const score = parseManualScore(round.game, body.score);
+    if (score === null)
+      throw new PartyError("Enter a valid score for this game.");
     round.scores.push({ playerId, score });
-    round.sharing = round.sharing.filter((id) => id !== playerId);
-    round.offers = round.offers.filter((offer) => offer.playerId !== playerId);
     return true;
   }
   throw new PartyError("Unknown room action.");
@@ -480,12 +355,7 @@ export async function POST(request: Request) {
         "advance-wheel",
         "start",
         "reveal",
-        "result",
         "manual-result",
-        "sharing",
-        "live",
-        "offer",
-        "answer",
       ].includes(action)
     )
       operation = action;

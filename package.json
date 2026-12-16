@@ -10,9 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:db": "node scripts/test-db.mjs",
-    "build:extension": "node scripts/build-extension.mjs",
-    "predev": "node scripts/prepare-party-ocr.mjs",
-    "prebuild": "node scripts/prepare-party-ocr.mjs"
+    "build:extension": "node scripts/build-extension.mjs"
   },
   "keywords": [],
   "author": "",
@@ -24,13 +22,11 @@
     "@fontsource/bodoni-moda": "^5.3.1",
     "@supabase/ssr": "https://registry.npmjs.org/@supabase/ssr/-/ssr-0.10.2.tgz",
     "@supabase/supabase-js": "https://registry.npmjs.org/@supabase/supabase-js/-/supabase-js-2.103.3.tgz",
-    "@tesseract.js-data/eng": "1.0.0",
     "@vercel/functions": "3.12.2",
     "lucide-react": "0.554.0",
     "next": "16.2.6",
     "react": "19.2.4",
-    "react-dom": "19.2.4",
-    "tesseract.js": "6.0.1"
+    "react-dom": "19.2.4"
   },
   "overrides": {
     "@supabase/auth-js": "https://registry.npmjs.org/@supabase/auth-js/-/auth-js-2.103.3.tgz",

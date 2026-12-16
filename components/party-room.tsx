@@ -22,7 +22,6 @@ import {
   wheelDuration,
   type TieWheel,
   formatPartyScore,
-  isManualOnlyGame,
   isRoundOpen,
   manualScoreRules,
   parseManualScore,
@@ -45,8 +44,10 @@ import {
   type RoomView,
   type SetupDuration,
 } from "@/lib/party";
-import { scanGameTab, shareGameTab } from "@/lib/party-video";
-import { HostFeeds, usePlayerFeed, type RoomMutation } from "./party-live";
+type RoomMutation = (
+  action: string,
+  values?: Record<string, unknown>,
+) => Promise<RoomView>;
 
 const scoreHoldMs = 3800;
 const rowMoveMs = 900;
@@ -376,7 +377,13 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
     (room.winnerId && standings[1]?.points === standings[0]?.points ? 1500 : 0);
   const roster = (
     <section
-      className={standings.length > 8 ? "roster crowded" : "roster"}
+      className={
+        liveRound
+          ? "round-standings"
+          : standings.length > 8
+            ? "roster crowded"
+            : "roster"
+      }
       key={room.finished ? "final" : "roster"}
     >
       <h2>
@@ -574,25 +581,22 @@ export default function PartyRoom({ initialCode }: { initialCode: string }) {
           {showBoard && current && (
             <ScoreBoard key={current.id} room={room} round={current} />
           )}
-          {liveRound && !finale && (
-            <CurrentRound
-              key={current.id}
-              room={room}
-              round={current}
-              mutate={mutate}
-            />
-          )}
-          {room.isHost && !room.finished && !room.wheel && (
-            <HostControls room={room} mutate={mutate} />
-          )}
           {liveRound ? (
-            <details className="score-peek">
-              <summary>Standings</summary>
-              {roster}
-            </details>
+            <div className="round-stage">
+              <CurrentRound
+                key={current.id}
+                room={room}
+                round={current}
+                mutate={mutate}
+              />
+              {room.isHost && <HostControls room={room} mutate={mutate} />}
+            </div>
           ) : (
-            (!current || finale) && roster
+            room.isHost &&
+            !room.finished &&
+            !room.wheel && <HostControls room={room} mutate={mutate} />
           )}
+          {(!current || liveRound || finale) && roster}
         </div>
       </div>
     </main>
@@ -618,8 +622,6 @@ function HostControls({
   const [busy, setBusy] = useState(false);
   const current = room.rounds.at(-1);
   const active = current && current.phase !== "revealed";
-  const canViewTabs =
-    current && isRoundOpen(current.phase) && !isManualOnlyGame(current.game);
   const choosingLineup = room.lineup == null;
   const availableGames = partyGames.filter(
     (item) => !room.rounds.some((round) => round.game === item),
@@ -644,36 +646,14 @@ function HostControls({
     <section className="controls">
       {error && <p role="alert">{error}</p>}
       {active ? (
-        <>
-          <button
-            disabled={busy}
-            onClick={() => void run("reveal", { roundId: current.id })}
-          >
-            {current.tiebreaker || room.lineup?.length === room.rounds.length
-              ? "Reveal final standings"
-              : "Reveal results"}
-          </button>
-          {canViewTabs && (
-            <button
-              disabled={busy}
-              onClick={() =>
-                void run("live", { roundId: current.id, active: !current.live })
-              }
-            >
-              {current.live ? "Hide live tabs" : "View live tabs"}
-            </button>
-          )}
-          {current.live && canViewTabs && (
-            <HostFeeds
-              key={current.id}
-              round={current}
-              offers={room.liveOffers}
-              players={room.players}
-              relay={room.relay}
-              mutate={mutate}
-            />
-          )}
-        </>
+        <button
+          disabled={busy}
+          onClick={() => void run("reveal", { roundId: current.id })}
+        >
+          {current.tiebreaker || room.lineup?.length === room.rounds.length
+            ? "Reveal final standings"
+            : "Reveal results"}
+        </button>
       ) : (
         <>
           {(choosingLineup ? availableGames.length > 0 : nextGame) && (
@@ -820,8 +800,6 @@ function HostControls({
     </div>
   );
 }
-
-type ActiveCapture = { stream: MediaStream; stopScan?: () => void };
 
 type Current = RoomView["rounds"][number];
 
@@ -1064,12 +1042,8 @@ function ManualScore({
 
   return (
     <>
-      <button
-        className={isManualOnlyGame(game) ? undefined : "manual-trigger"}
-        onClick={() => dialog.current?.showModal()}
-      >
-        {isManualOnlyGame(game) && <b>2</b>}
-        Enter score manually
+      <button onClick={() => dialog.current?.showModal()}>
+        <b>2</b> Enter score
       </button>
       <dialog
         className="manual-score"
@@ -1124,19 +1098,11 @@ function CurrentRound({
   mutate: RoomMutation;
 }) {
   const [now, setNow] = useState(room.serverTime);
-  const [stream, setStream] = useState<MediaStream | null>(null);
-  const [captureStatus, setCaptureStatus] = useState("");
-  const [captureError, setCaptureError] = useState("");
-  const [pending, setPending] = useState(false);
-  const video = useRef<HTMLVideoElement>(null);
-  const capture = useRef<ActiveCapture | null>(null);
-  const mounted = useRef(false);
   const clock = useRef({ offset: 0 });
   const open = isRoundOpen(round.phase);
   const ownScore = round.ownScore;
   const submitted = ownScore != null;
   const eligible = !!room.playerId && round.playerIds.includes(room.playerId);
-  const manualOnly = isManualOnlyGame(round.game);
   const canEnterScore = round.phase === "playing" && now < round.endsAt;
 
   useEffect(() => {
@@ -1151,132 +1117,6 @@ function CurrentRound({
     );
     return () => clearInterval(timer);
   }, []);
-
-  const stop = useCallback(() => {
-    const running = capture.current;
-    if (!running) return;
-    capture.current = null;
-    running.stopScan?.();
-    running.stream.getTracks().forEach((track) => track.stop());
-    if (video.current) video.current.srcObject = null;
-    if (mounted.current) setStream(null);
-    void mutate("sharing", { roundId: round.id, active: false }).catch(
-      () => {},
-    );
-  }, [mutate, round.id]);
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      stop();
-    };
-  }, [stop]);
-
-  useEffect(() => {
-    if (!open || submitted) stop();
-  }, [open, submitted, stop]);
-
-  usePlayerFeed(
-    stream,
-    open && round.live,
-    round.id,
-    room.liveOffers,
-    room.relay,
-    mutate,
-  );
-
-  async function captureTab() {
-    const { game } = round;
-    if (isManualOnlyGame(game)) return;
-    setPending(true);
-    setCaptureError("");
-    setCaptureStatus("Opening the browser picker…");
-    try {
-      const media = await shareGameTab();
-      const element = video.current;
-      if (!mounted.current || !element || capture.current) {
-        media.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      const running: ActiveCapture = { stream: media };
-      capture.current = running;
-      const track = media.getVideoTracks()[0];
-      track.addEventListener(
-        "ended",
-        () => {
-          if (capture.current !== running) return;
-          stop();
-          setCaptureStatus(
-            "Tab sharing ended. Share the game tab again to resume.",
-          );
-        },
-        { once: true },
-      );
-      element.srcObject = media;
-      await element.play();
-      await mutate("sharing", { roundId: round.id, active: true });
-      if (capture.current !== running) {
-        void mutate("sharing", { roundId: round.id, active: false }).catch(
-          () => {},
-        );
-        return;
-      }
-      setStream(media);
-      setCaptureStatus("Starting score recognition…");
-      running.stopScan = scanGameTab({
-        video: element,
-        game,
-        date: round.date,
-        startsAt: round.startsAt,
-        serverOffset: clock.current.offset,
-        onReady: () =>
-          setCaptureStatus(
-            "Game tab shared. Your score will submit automatically when the results screen appears.",
-          ),
-        onResult: async (result) => {
-          try {
-            const updated = await mutate("result", {
-              roundId: round.id,
-              raw: result.raw,
-            });
-            if (
-              updated.rounds.find((item) => item.id === round.id)?.ownScore ==
-              null
-            )
-              return false;
-            if (mounted.current) setCaptureError("");
-            stop();
-            return true;
-          } catch {
-            if (mounted.current)
-              setCaptureStatus(
-                "Score detected. Retrying submission while the round is open…",
-              );
-            return false;
-          }
-        },
-        onError: (cause) => {
-          stop();
-          setCaptureError(
-            `Score recognition stopped. Share the game tab again to restart. ${errorMessage(cause)}`,
-          );
-        },
-      });
-    } catch (cause) {
-      stop();
-      if (mounted.current) {
-        setCaptureStatus("");
-        setCaptureError(
-          cause instanceof DOMException && cause.name === "NotAllowedError"
-            ? "Tab sharing was canceled or blocked. Try sharing the game tab again."
-            : errorMessage(cause),
-        );
-      }
-    } finally {
-      if (mounted.current) setPending(false);
-    }
-  }
 
   const seconds = Math.max(
     0,
@@ -1339,51 +1179,11 @@ function CurrentRound({
             >
               <b>1</b> Open {partyGameNames[round.game]}
             </a>
-            {manualOnly && canEnterScore && (
-              <ManualScore round={round} mutate={mutate} />
-            )}
-            {!manualOnly &&
-              (stream ? (
-                <button
-                  onClick={() => {
-                    stop();
-                    setCaptureStatus("Tab sharing paused.");
-                  }}
-                >
-                  Stop sharing
-                </button>
-              ) : (
-                <button disabled={pending} onClick={() => void captureTab()}>
-                  <b>2</b> Share game tab
-                </button>
-              ))}
+            {canEnterScore && <ManualScore round={round} mutate={mutate} />}
           </div>
-          {!manualOnly && canEnterScore && (
-            <ManualScore round={round} mutate={mutate} />
-          )}
-          {manualOnly ? (
-            <p className="capture-note">
-              Come back here after the game to enter your final score.
-            </p>
-          ) : (
-            <>
-              <p className="capture-note">
-                Keep the results visible until your score arrives. The host can
-                see the shared tab until you stop sharing, score, or the round
-                closes.
-              </p>
-              <video
-                ref={video}
-                autoPlay
-                muted
-                playsInline
-                hidden={!stream}
-                className="party-preview party-local-preview"
-              />
-            </>
-          )}
-          {captureStatus && <p role="status">{captureStatus}</p>}
-          {captureError && <p role="alert">{captureError}</p>}
+          <p className="score-note">
+            Come back here after the game to enter your final score.
+          </p>
         </>
       )}
       {!room.isHost && !eligible && <p>You’re watching this round.</p>}
@@ -1391,26 +1191,22 @@ function CurrentRound({
         {round.playerIds.map((id) => {
           const seat = room.players.findIndex((player) => player.id === id);
           const received = round.submittedIds.includes(id);
-          const shared = round.sharing.includes(id);
           return (
             <li
               key={id}
               aria-current={id === room.playerId ? "true" : undefined}
-              className={received ? "received" : shared ? "shared" : "waiting"}
+              className={received ? "received" : undefined}
             >
               <div className="seat-icon">
                 <PlayerEmblem
                   name={room.players[seat]?.name}
                   color={room.players[seat]?.stickerColor}
                   index={seat}
-                  showFallback={received || shared}
                 />
                 {received && <Check size={19} strokeWidth={4} />}
               </div>
               <b>{room.players[seat]?.name}</b>
-              {(received || shared) && (
-                <small>{received ? "Scored" : "Tab shared"}</small>
-              )}
+              {received && <small>Scored</small>}
             </li>
           );
         })}

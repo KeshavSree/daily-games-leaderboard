@@ -1,7 +1,5 @@
 import { formatScore, gameLinks, gameNames, type Game } from "./games";
 
-type ManualOnlyGame = "perceptle" | "fermi";
-
 export const partyGames = [
   "krillion",
   "chainle",
@@ -12,7 +10,7 @@ export const partyGames = [
   "travle",
   "perceptle",
   "fermi",
-] as const satisfies readonly (Game | ManualOnlyGame)[];
+] as const satisfies readonly (Game | "perceptle" | "fermi")[];
 export type PartyGame = (typeof partyGames)[number];
 
 export const partyGameNames: Record<PartyGame, string> = {
@@ -26,10 +24,6 @@ export const partyGameLinks: Record<PartyGame, string> = {
   perceptle: "https://perceptle.com/",
   fermi: "https://fermi.gg/",
 };
-
-export function isManualOnlyGame(game: PartyGame): game is ManualOnlyGame {
-  return game === "perceptle" || game === "fermi";
-}
 
 export function formatPartyScore(game: PartyGame, score: number) {
   if (game === "fermi")
@@ -116,6 +110,9 @@ export const stickerDefaults = new Map<string, StickerColor>([
   ["shivani", "Pink"],
   ["yohann", "Gold"],
   ["sehej", "Lavender"],
+  ["marvin", "Orange"],
+  ["advait", "Lime"],
+  ["soumish", "Lavender"],
 ]);
 export function stickerImagePath(key: string) {
   return `/player-stickers/${key}.webp`;
@@ -145,25 +142,13 @@ export type Round = {
   endsAt: number;
   closedAt: number | null;
   playerIds: string[];
-  sharing: string[];
-  live: boolean;
   scores: PartyScore[];
 };
-
-export type LiveOffer = {
-  id: string;
-  playerId: string;
-  offer: string;
-  answer?: string;
-};
-
-export type PartyRelay = { urls: string; username: string; credential: string };
 
 export type RoomView = {
   code: string;
   serverTime: number;
   revision: number;
-  relay?: PartyRelay;
   expiresAt: number;
   isHost: boolean;
   playerId: string | null;
@@ -173,12 +158,7 @@ export type RoomView = {
   lineup: PartyGame[] | null;
   playSeconds: PlayDuration[];
   players: Seat[];
-  liveOffers: LiveOffer[];
-  rounds: (Round & {
-    submittedIds: string[];
-    ownScore: number | null;
-    phase: RoundPhase;
-  })[];
+  rounds: ReturnType<typeof roundView>[];
 };
 
 export type Credentials = { code: string; token: string };
@@ -189,6 +169,26 @@ export function phase(round: Round, now: number): RoundPhase {
     return "awaiting-reveal";
   }
   return now < round.startsAt ? "countdown" : "playing";
+}
+
+// Project stored rounds explicitly. Older rooms can contain private video signaling data.
+export function roundView(round: Round, playerId: string | null, now: number) {
+  const stage = phase(round, now);
+  return {
+    id: round.id,
+    game: round.game,
+    date: round.date,
+    tiebreaker: round.tiebreaker,
+    startsAt: round.startsAt,
+    endsAt: round.endsAt,
+    closedAt: round.closedAt,
+    playerIds: round.playerIds,
+    phase: stage,
+    ownScore:
+      round.scores.find((entry) => entry.playerId === playerId)?.score ?? null,
+    submittedIds: round.scores.map((entry) => entry.playerId),
+    scores: stage === "revealed" ? round.scores : [],
+  };
 }
 
 export function isRoundOpen(phase: RoundPhase | undefined) {
